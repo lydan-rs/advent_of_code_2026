@@ -45,27 +45,46 @@ int main(int argc, char *argv[])
 		}
 	}
 
-	ID_Count monte  = {.id = -1, .count = -1};
-	ID_Count poppy  = {.id = -1, .count = -1};
-	ID_Count bonnie = {.id = -1, .count = -1};
+	ID_Count l1 = {.id = -1, .count = -1};
+	ID_Count l2 = {.id = -1, .count = -1};
+	ID_Count l3 = {.id = -1, .count = -1};
 
+	ID_Count s1 = {.id = -1, .count = MAX_ID*2};
+	ID_Count s2 = {.id = -1, .count = MAX_ID*2};
+	ID_Count s3 = {.id = -1, .count = MAX_ID*2};
+	
 	for (int i=0; i<MAX_ID; i++) {
 		ID_Count cur = {.id = i, .count = buckets[i]};
-		if ( cur.count > monte.count) {
-			bonnie = poppy;
-			poppy = monte;
-			monte = cur;
-		} else if ( cur.count > poppy.count) {
-			bonnie = poppy;
-			poppy = cur;
-		} else if (cur.count > bonnie.count) {
-			bonnie = cur;
+		if ( cur.count > l1.count) {
+			l3 = l2;
+			l2 = l1;
+			l1 = cur;
+		} else if ( cur.count > l2.count) {
+			l3 = l2;
+			l2 = cur;
+		} else if (cur.count > l3.count) {
+			l3 = cur;
+		}
+		
+		if (cur.count > 0) {
+			if ( cur.count < s1.count) {
+				s3 = s2;
+				s2 = s1;
+				s1 = cur;
+			} else if ( cur.count < s2.count) {
+				s3 = s2;
+				s2 = cur;
+			} else if (cur.count < s3.count) {
+				s3 = cur;
+			}
 		}
 	}
 
-	int id_mult = monte.id * poppy.id * bonnie.id;
+	int l_ids_mult = l1.id * l2.id * l3.id;
+	int s_ids_mult = s1.id * s2.id * s3.id;
 
-	printf("ID Mult: %d\n", id_mult);
+	printf("Largest IDs Mult: %d\n", l_ids_mult);
+	printf("Smallest IDs Mult: %d\n", s_ids_mult);
 	
 
 cleanup:
