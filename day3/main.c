@@ -76,10 +76,68 @@ int imax(int a, int b) {
 	return b;
 }
 
+int square_count(Map *map, int x1, int y1, int j, int rotate) {
+	// Top Right
+	int x2 = x1 + j;
+	int y2 = y1;
+	// Bottom Left
+	int x3 = x1;
+	int y3 = y1 + j;
+	// Bottom Right
+	int x4 = x1 + j;
+	int y4 = y1 + j;
+
+	int count = 0;
+	
+	if (
+			   map->lines[x1][y1] == TREE 
+			&& map->lines[x2][y2] == TREE 
+			&& map->lines[x3][y3] == TREE 
+			&& map->lines[x4][y4] == TREE 
+		 ) {
+		count += 1;
+	}
+
+	/*
+	 * When rotating, the top-left and bottom-right corners stay on the same line,
+	 * and the top-right and bottom-left corners stay in the same column.
+	 * If we think about rotating around the center, instead of the corner, then 
+	 * a given square can easily be rotated by shifting corners by 1 unit in the 
+	 * following directions:
+	 * Top-Left     -> Right
+	 * Top-Right    -> Down
+	 * Bottom-Right -> Left
+	 * Bottom-Left  -> Up
+	 * Note that corners can only be moved up to j-1 times (where j is the edge length)
+	 * before the corners end up in a grid aligned fashion. At this point, the corners,
+	 * need to be reassigned (ie top-left would become top-right, and would need to be 
+	 * shifted down in future iterations).
+	 */
+	if (rotate) {
+		for (int i=1; i<j; i++) {
+			x1 += 1;
+			y2 += 1;
+			x4 -= 1;
+			y3 -= 1;
+			if (
+					map->lines[x1][y1] == TREE 
+					&& map->lines[x2][y2] == TREE 
+					&& map->lines[x3][y3] == TREE 
+					&& map->lines[x4][y4] == TREE 
+				 ) {
+				count += 1;
+			}
+		}
+	}
+
+	return count;
+}
+
 void grid_count(char* filename, char* expected) {
 	Map map =	load_map(filename);
 	printf("Map dimmensions: %zu x %zu\n", map.width, map.height);
-	int square_count = 0;
+	int straight_count = 0;
+	int rotated_count = 0;
 	int lesser_dim = imin(map.width, map.height);
 	int greater_dim = imax(map.width, map.height);
 
@@ -89,14 +147,7 @@ void grid_count(char* filename, char* expected) {
 
 			int max_edge = imin(map.width-x1-1, map.height-y1-1);
 			for (int j=1; j<=max_edge; j++) {
-				if (
-						map.lines[x1][y1] == TREE 
-						&& map.lines[x1+j][y1] == TREE 
-						&& map.lines[x1][y1+j] == TREE 
-						&& map.lines[x1+j][y1+j] == TREE 
-					 ) {
-					square_count += 1;
-				}
+				straight_count += square_count(&map, x1, y1, j, 1);
 			}
 
 		}
@@ -104,7 +155,7 @@ void grid_count(char* filename, char* expected) {
 
 	printf("Square count:\n");
 	printf("\tExpected: %s\n", expected);
-	printf("\tCounted: %d\n", square_count);
+	printf("\tCounted: %d\n", straight_count);
 	printf("\n");
 }
 
