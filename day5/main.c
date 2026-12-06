@@ -162,13 +162,13 @@ Node node_init(char* key) {
 void node_free(Node* node){
 	if (node == NULL) { return; }
 	if (node->key != NULL) {
-		fprintf(stderr, "Key: %s\n", node->key);
-		fprintf(stderr, "Freeing Key mem\n");
+		//fprintf(stderr, "Key: %s\n", node->key);
+		//fprintf(stderr, "Freeing Key mem\n");
 		free(node->key);
 		node->key = NULL;
 	}
 	if (node->value != NULL) {
-		fprintf(stderr, "Freeing values mem\n");
+		//fprintf(stderr, "Freeing values mem\n");
 		for (int v=0; v<arrlen(node->value); v++) {
       char* ptr = node->value[v];
 			if (ptr!=NULL) {
@@ -176,28 +176,28 @@ void node_free(Node* node){
 				node->value[v] = NULL;
 			}
 		}
-		fprintf(stderr, "Freeing values holder mem\n");
+		//fprintf(stderr, "Freeing values holder mem\n");
 		arrfree(node->value);
 		node->value = NULL;
 	}
 }
 
 void node_map_free(Node* map) {
-	// fprintf(stderr, "Freeing nodes\n");
+	// //fprintf(stderr, "Freeing nodes\n");
 	// for (int n=0; n<shlen(map); n++) {
 	// 	Node node = map[n];
 	// 	node_free(&node);
 	// }	
-	fprintf(stderr, "Freeing map memory\n");
+	//fprintf(stderr, "Freeing map memory\n");
 	shfree(map);
 }
 
 
 void recurse(char* in_string, Instruction *instructions, Node** map, size_t level) {
 	int total = 0;
-	fprintf(stderr, "------------\n");
-	fprintf(stderr, "recurse: level %ld.\n", level);
-	fprintf(stderr, "%s\n", in_string);
+	//fprintf(stderr, "------------\n");
+	//fprintf(stderr, "recurse: level %ld.\n", level);
+	//fprintf(stderr, "%s\n", in_string);
 	if (level==0) { return; }
 
 	Node *node = NULL;
@@ -207,25 +207,25 @@ void recurse(char* in_string, Instruction *instructions, Node** map, size_t leve
 	}
 
 	if (node == NULL) {
-		fprintf(stderr, "recurse: building children.\n");
+		//fprintf(stderr, "recurse: building children.\n");
 		char** children = NULL;
 		for (int i=0; i<arrlen(instructions); i++) {
 			char *child = process_instruction(in_string, instructions[i]);
 			arrput(children, child);
-			fprintf(stderr, "%s\n", child);
+			//fprintf(stderr, "%s\n", child);
 		}
 
-		fprintf(stderr, "\n");
-		fprintf(stderr, "recurse: insert new node into map.\n");
-		fprintf(stderr, "recures map ptr: %p\n", *map);
+		//fprintf(stderr, "\n");
+		//fprintf(stderr, "recurse: insert new node into map.\n");
+		//fprintf(stderr, "recures map ptr: %p\n", *map);
 		shput(*map, in_string, children);
 		node = shgetp_null(*map, in_string);
 	}
 
 	char** children = node->value;
 
-	fprintf(stderr, "recurse: recurse children.\n");
-	fprintf(stderr, "------------\n");
+	//fprintf(stderr, "recurse: recurse children.\n");
+	//fprintf(stderr, "------------\n");
 	for (int i=0; i<arrlen(children); i++) {
 		char* child_key = children[i];
 		
@@ -252,7 +252,7 @@ void recurse(char* in_string, Instruction *instructions, Node** map, size_t leve
 }
 
 void test_example_instructions() {
-	fprintf(stderr, "Initialising Instructions\n");
+	//fprintf(stderr, "Initialising Instructions\n");
 	Instruction *instructions = NULL;
 	Instruction i1 = {.lhs='9', .type=APPEND};
 	arrput(instructions, i1);
@@ -268,29 +268,29 @@ void test_example_instructions() {
 	arrput(instructions, i6);
 	
 
-	fprintf(stderr, "Initialising Map\n");
+	//fprintf(stderr, "Initialising Map\n");
 	Node *map = NULL;
-	fprintf(stderr, "Begining Recursion\n");
+	//fprintf(stderr, "Begining Recursion\n");
 	recurse("0", instructions, &map, 4);
 
 	int sum = 0;
-	fprintf(stderr, "Printing Keys\n");
+	//fprintf(stderr, "Printing Keys\n");
 	for (int i=0; i<shlen(map); i++) {
 		Node node = map[i];
-		fprintf(stderr, "%s\n", node.key);
+		//fprintf(stderr, "%s\n", node.key);
 		sum += atoi(node.key);
 	}
-	fprintf(stderr, "Sum = %d\n", sum);
+	//fprintf(stderr, "Sum = %d\n", sum);
 
 
-	fprintf(stderr, "Freeing map\n");
+	//fprintf(stderr, "Freeing map\n");
 	node_map_free(map);
 	map = NULL;
 
 }
 
 void part1_solution() {
-	fprintf(stderr, "Initialising Instructions\n");
+	//fprintf(stderr, "Initialising Instructions\n");
 	Instruction *instructions = NULL;
 	Instruction i1 = {.lhs='8', .type=MULT};
 	arrput(instructions, i1);
@@ -319,31 +319,98 @@ void part1_solution() {
 	Instruction i9 = {.lhs='2', .type=APPEND};
 	arrput(instructions, i9);
 
-	fprintf(stderr, "Initialising Map\n");
+	//fprintf(stderr, "Initialising Map\n");
 	Node *map = NULL;
 	sh_new_strdup(map);
-	fprintf(stderr, "Begining Recursion\n");
+	//fprintf(stderr, "Begining Recursion\n");
 	recurse("0", instructions, &map, 4);
 
 	int sum = 0;
-	fprintf(stderr, "Printing Keys\n");
+	//fprintf(stderr, "Printing Keys\n");
 	for (int i=0; i<shlen(map); i++) {
 		Node node = map[i];
-		fprintf(stderr, "%s\n", node.key);
+		//fprintf(stderr, "%s\n", node.key);
 		sum += atoi(node.key);
 	}
-	fprintf(stderr, "Sum = %d\n", sum);
+	//fprintf(stderr, "Sum = %d\n", sum);
 
-	fprintf(stderr, "Freeing map\n");
+	//fprintf(stderr, "Freeing map\n");
 	node_map_free(map);
 	map = NULL;
 
 }
 
+void part2_solution() {
+	Instruction *instructions = NULL;
+	Instruction i1 = {.lhs='8', .type=MULT};
+	arrput(instructions, i1);
+
+	Instruction i2 = {.lhs='8', .type=APPEND};
+	arrput(instructions, i2);
+
+	Instruction i3 = {.type=OCT};
+	arrput(instructions, i3);
+
+	Instruction i4 = {.lhs='2', .type=DIV};
+	arrput(instructions, i4);
+
+	Instruction i5 = {.lhs='9', .type=MULT};
+	arrput(instructions, i5);
+
+	Instruction i6 = {.lhs='1', .rhs='9', .type=SWAP};
+	arrput(instructions, i6);
+
+	Instruction i7 = {.lhs='0', .rhs='9', .type=SWAP};
+	arrput(instructions, i7);
+
+	Instruction i8 = {.type=BKSP};
+	arrput(instructions, i8);
+
+	Instruction i9 = {.lhs='2', .type=APPEND};
+	arrput(instructions, i9);
+
+	Node *map = NULL;
+	sh_new_strdup(map);
+	char** stack;
+	arrput(stack, "0");
+
+	while (arrlen(stack) > 0) {
+		char* key = arrpop(stack);	
+		if ( shgetp_null(map, key) != NULL ) {
+			continue;
+		}
+
+		char** children = NULL;
+		for (int i=0; i<arrlen(instructions); i++) {
+			char *child = process_instruction(key, instructions[i]);
+			arrput(children, child);
+			if( strlen(child)<=4 && shgetp_null(map, child)==NULL ) {
+				arrput(stack, child);
+			}
+		}
+
+		shput(map, key, children);
+	}
+
+	int sum = 0;
+	for (int i=0; i<shlen(map); i++) {
+		Node node = map[i];
+		int value = atoi(node.key);
+		if (value <= 9999) {
+			sum += value;
+		}
+	}
+	fprintf(stderr, "Sum = %d\n", sum);
+
+	node_map_free(map);
+	map = NULL;
+
+}
 int main(int argc, char** argv) {
 	// test_instruction_functions();
 	// test_example_instructions();
-	part1_solution();
+	// part1_solution();
+	part2_solution();
 
 	return 0;
 }
