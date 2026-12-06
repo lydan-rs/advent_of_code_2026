@@ -183,22 +183,22 @@ void node_free(Node* node){
 }
 
 void node_map_free(Node* map) {
-	fprintf(stderr, "Freeing nodes\n");
-	for (int n=0; n<shlen(map); n++) {
-		Node node = map[n];
-		node_free(&node);
-	}	
+	// fprintf(stderr, "Freeing nodes\n");
+	// for (int n=0; n<shlen(map); n++) {
+	// 	Node node = map[n];
+	// 	node_free(&node);
+	// }	
 	fprintf(stderr, "Freeing map memory\n");
 	shfree(map);
 }
 
 
-int recurse(char* in_string, Instruction *instructions, Node** map, size_t level) {
+void recurse(char* in_string, Instruction *instructions, Node** map, size_t level) {
 	int total = 0;
 	fprintf(stderr, "------------\n");
 	fprintf(stderr, "recurse: level %ld.\n", level);
 	fprintf(stderr, "%s\n", in_string);
-	if (level==0) { return total; }
+	if (level==0) { return; }
 
 	Node *node = NULL;
 
@@ -206,27 +206,49 @@ int recurse(char* in_string, Instruction *instructions, Node** map, size_t level
 		node = shgetp_null(*map, in_string);
 	}
 
-	if (node != NULL) { return total; }
-	total += atoi(in_string);
-	fprintf(stderr, "recurse: building children.\n");
-	char** children = NULL;
-	for (int i=0; i<arrlen(instructions); i++) {
-		char *child = process_instruction(in_string, instructions[i]);
-		arrput(children, child);
-		fprintf(stderr, "%s\n", child);
+	if (node == NULL) {
+		fprintf(stderr, "recurse: building children.\n");
+		char** children = NULL;
+		for (int i=0; i<arrlen(instructions); i++) {
+			char *child = process_instruction(in_string, instructions[i]);
+			arrput(children, child);
+			fprintf(stderr, "%s\n", child);
+		}
+
+		fprintf(stderr, "\n");
+		fprintf(stderr, "recurse: insert new node into map.\n");
+		fprintf(stderr, "recures map ptr: %p\n", *map);
+		shput(*map, in_string, children);
+		node = shgetp_null(*map, in_string);
 	}
 
-	fprintf(stderr, "\n");
-	fprintf(stderr, "recurse: insert new node into map.\n");
-	fprintf(stderr, "recures map ptr: %p\n", *map);
-	shput(*map, in_string, children);
+	char** children = node->value;
 
 	fprintf(stderr, "recurse: recurse children.\n");
 	fprintf(stderr, "------------\n");
 	for (int i=0; i<arrlen(children); i++) {
-		total += recurse(children[i], instructions, map, level-1);
+		char* child_key = children[i];
+		
+		recurse(child_key, instructions, map, level-1);
+
+		/*
+		 * NOTE: The problem I'm getting with under counting is that
+		 * a key having been seen and inserted into the map IS NOT 
+		 * the same as its subtree being explored to an appropriate depth.
+		 * Say we see a key at level 1. That key will be inserted into the map,
+		 * but its children won't be explored. So when we see it again at a higher
+		 * level the incorrect assumption is made that we've explore below it.
+		 * This is causing the undercounting.
+		 * The solution is to either switch to a proper DFS setup, or
+		 * memoize the highest depth it was seen at. Both of those require extra
+		 * work and right now exploring the whole tree is fine so I'm going to 
+		 * leave it at the semi-naive method.
+		 */
+		// Node *child = shgetp_null(*map, child_key);
+		// if (child==NULL) {
+		// 	total += recurse(child_key, instructions, map, level-1);
+		// }
 	}
-	return total;
 }
 
 void test_example_instructions() {
@@ -249,7 +271,7 @@ void test_example_instructions() {
 	fprintf(stderr, "Initialising Map\n");
 	Node *map = NULL;
 	fprintf(stderr, "Begining Recursion\n");
-	int total = recurse("0", instructions, &map, 4);
+	recurse("0", instructions, &map, 4);
 
 	int sum = 0;
 	fprintf(stderr, "Printing Keys\n");
@@ -259,7 +281,6 @@ void test_example_instructions() {
 		sum += atoi(node.key);
 	}
 	fprintf(stderr, "Sum = %d\n", sum);
-	fprintf(stderr, "Total = %d\n", total);
 
 
 	fprintf(stderr, "Freeing map\n");
@@ -300,8 +321,9 @@ void part1_solution() {
 
 	fprintf(stderr, "Initialising Map\n");
 	Node *map = NULL;
+	sh_new_strdup(map);
 	fprintf(stderr, "Begining Recursion\n");
-	int total = recurse("0", instructions, &map, 4);
+	recurse("0", instructions, &map, 4);
 
 	int sum = 0;
 	fprintf(stderr, "Printing Keys\n");
@@ -311,7 +333,6 @@ void part1_solution() {
 		sum += atoi(node.key);
 	}
 	fprintf(stderr, "Sum = %d\n", sum);
-	fprintf(stderr, "Total = %d\n", total);
 
 	fprintf(stderr, "Freeing map\n");
 	node_map_free(map);
