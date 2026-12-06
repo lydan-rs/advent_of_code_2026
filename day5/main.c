@@ -142,9 +142,6 @@ char* process_instruction(char* in_string, Instruction instruction) {
 	return out;
 }
 
-void recurse(char* in_string, void* map, size_t level) {
-
-}
 
 typedef struct {
 	char* key;
@@ -152,40 +149,180 @@ typedef struct {
 } Node;
 
 Node node_init(char* key) {
+	char* copy = malloc(strlen(key)+1);
+	strcpy(copy, key);
 	Node node = {
-		.key = key,
+		.key = copy,
 		.value = NULL
 	};
 	return node;
 }
 
+// TODO: Figure out why freeing node key gives free(): invalid pointer error.
+void node_free(Node* node){
+	if (node == NULL) { return; }
+	if (node->key != NULL) {
+		fprintf(stderr, "Key: %s\n", node->key);
+		fprintf(stderr, "Freeing Key mem\n");
+		free(node->key);
+		node->key = NULL;
+	}
+	if (node->value != NULL) {
+		fprintf(stderr, "Freeing values mem\n");
+		for (int v=0; v<arrlen(node->value); v++) {
+      char* ptr = node->value[v];
+			if (ptr!=NULL) {
+				free(ptr);
+				node->value[v] = NULL;
+			}
+		}
+		fprintf(stderr, "Freeing values holder mem\n");
+		arrfree(node->value);
+		node->value = NULL;
+	}
+}
+
+void node_map_free(Node* map) {
+	fprintf(stderr, "Freeing nodes\n");
+	for (int n=0; n<shlen(map); n++) {
+		Node node = map[n];
+		node_free(&node);
+	}	
+	fprintf(stderr, "Freeing map memory\n");
+	shfree(map);
+}
+
+
+int recurse(char* in_string, Instruction *instructions, Node** map, size_t level) {
+	int total = 0;
+	fprintf(stderr, "------------\n");
+	fprintf(stderr, "recurse: level %ld.\n", level);
+	fprintf(stderr, "%s\n", in_string);
+	if (level==0) { return total; }
+
+	Node *node = NULL;
+
+	if (*map != NULL) {
+		node = shgetp_null(*map, in_string);
+	}
+
+	if (node != NULL) { return total; }
+	total += atoi(in_string);
+	fprintf(stderr, "recurse: building children.\n");
+	char** children = NULL;
+	for (int i=0; i<arrlen(instructions); i++) {
+		char *child = process_instruction(in_string, instructions[i]);
+		arrput(children, child);
+		fprintf(stderr, "%s\n", child);
+	}
+
+	fprintf(stderr, "\n");
+	fprintf(stderr, "recurse: insert new node into map.\n");
+	fprintf(stderr, "recures map ptr: %p\n", *map);
+	shput(*map, in_string, children);
+
+	fprintf(stderr, "recurse: recurse children.\n");
+	fprintf(stderr, "------------\n");
+	for (int i=0; i<arrlen(children); i++) {
+		total += recurse(children[i], instructions, map, level-1);
+	}
+	return total;
+}
+
+void test_example_instructions() {
+	fprintf(stderr, "Initialising Instructions\n");
+	Instruction *instructions = NULL;
+	Instruction i1 = {.lhs='9', .type=APPEND};
+	arrput(instructions, i1);
+	Instruction i2 = {.lhs='9', .type=MULT};
+	arrput(instructions, i2);
+	Instruction i3 = {.lhs='2', .type=DIV};
+	arrput(instructions, i3);
+	Instruction i4 = {.lhs='1', .rhs='9', .type=SWAP};
+	arrput(instructions, i4);
+	Instruction i5 = {.type=OCT};
+	arrput(instructions, i5);
+	Instruction i6 = {.type=BKSP};
+	arrput(instructions, i6);
+	
+
+	fprintf(stderr, "Initialising Map\n");
+	Node *map = NULL;
+	fprintf(stderr, "Begining Recursion\n");
+	int total = recurse("0", instructions, &map, 4);
+
+	int sum = 0;
+	fprintf(stderr, "Printing Keys\n");
+	for (int i=0; i<shlen(map); i++) {
+		Node node = map[i];
+		fprintf(stderr, "%s\n", node.key);
+		sum += atoi(node.key);
+	}
+	fprintf(stderr, "Sum = %d\n", sum);
+	fprintf(stderr, "Total = %d\n", total);
+
+
+	fprintf(stderr, "Freeing map\n");
+	node_map_free(map);
+	map = NULL;
+
+}
+
+void part1_solution() {
+	fprintf(stderr, "Initialising Instructions\n");
+	Instruction *instructions = NULL;
+	Instruction i1 = {.lhs='8', .type=MULT};
+	arrput(instructions, i1);
+
+	Instruction i2 = {.lhs='8', .type=APPEND};
+	arrput(instructions, i2);
+
+	Instruction i3 = {.type=OCT};
+	arrput(instructions, i3);
+
+	Instruction i4 = {.lhs='2', .type=DIV};
+	arrput(instructions, i4);
+
+	Instruction i5 = {.lhs='9', .type=MULT};
+	arrput(instructions, i5);
+
+	Instruction i6 = {.lhs='1', .rhs='9', .type=SWAP};
+	arrput(instructions, i6);
+
+	Instruction i7 = {.lhs='0', .rhs='9', .type=SWAP};
+	arrput(instructions, i7);
+
+	Instruction i8 = {.type=BKSP};
+	arrput(instructions, i8);
+
+	Instruction i9 = {.lhs='2', .type=APPEND};
+	arrput(instructions, i9);
+
+	fprintf(stderr, "Initialising Map\n");
+	Node *map = NULL;
+	fprintf(stderr, "Begining Recursion\n");
+	int total = recurse("0", instructions, &map, 4);
+
+	int sum = 0;
+	fprintf(stderr, "Printing Keys\n");
+	for (int i=0; i<shlen(map); i++) {
+		Node node = map[i];
+		fprintf(stderr, "%s\n", node.key);
+		sum += atoi(node.key);
+	}
+	fprintf(stderr, "Sum = %d\n", sum);
+	fprintf(stderr, "Total = %d\n", total);
+
+	fprintf(stderr, "Freeing map\n");
+	node_map_free(map);
+	map = NULL;
+
+}
+
 int main(int argc, char** argv) {
-	test_instruction_functions();
-	// char** child_list = NULL;
-	// arrput(child_list, "Hello");
-	// arrput(child_list, "there!");
-	// arrput(child_list, "General");
-	// arrput(child_list, "Kenobi!");
-	//
-	// printf("%s", child_list[0]);
-	// for (int i=1; i<arrlen(child_list); i++) {
-	// 	printf(" %s", child_list[i]);
-	// }
-	// printf("\n");
-	// Node* map = NULL;
-	// Node node1 = node_init("ep3");
-	// node1.value = child_list;
-	// shputs(map, node1);
-	// Node *node = shgetp_null(map, "ep2");
-	// if (node != NULL) {
-	// 	printf("%s", node->value[0]);
-	// 	for (int i=1; i<arrlen(node->value); i++) {
-	// 		printf(" %s", node->value[i]);
-	// 	}
-	// 	printf("\n");
-	// }	else {
-	// 	printf("Not such node exists.\n");
-	// }
+	// test_instruction_functions();
+	// test_example_instructions();
+	part1_solution();
 
 	return 0;
 }
