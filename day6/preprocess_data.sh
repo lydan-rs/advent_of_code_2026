@@ -5,8 +5,8 @@ if [ -z "$1" ]
     echo "No argument supplied"
 fi
 
-sed 's/[-,]/\t/g' $1 | awk -F'\t' '
-BEGIN{OFS="\t"}
+sed 's/[-,]/ /g' $1 | awk -F' ' '
+BEGIN{OFS=" "}
 {
 	if (NF < 5) {
 		for (i=NF+1; i<=5; i++) {
