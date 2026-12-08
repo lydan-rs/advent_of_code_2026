@@ -1,5 +1,5 @@
 day6: main.o stb_ds.o
-	gcc $^ -o $@
+	gcc -lm $^ -o $@
 
 main.o: main.c stb_ds.h
 	gcc -c $< -o $@
