@@ -3,6 +3,72 @@
 #include <stdio.h>
 #include "stb_ds.h"
 
+typedef float vec2[2];
+typedef float vec3[3];
+
+void vec2_sub(vec2 a, vec2 b, vec2 dest) {
+	dest[0] = a[0]-b[0];
+	dest[1] = a[1]-b[1];
+}
+
+void vec2_add(vec2 a, vec2 b, vec2 dest) {
+	dest[0] = a[0] + b[0];
+	dest[1] = a[1] + b[1];
+}
+
+void vec2_scale(vec2 a, float s, vec2 dest) {
+	dest[0] = a[0]*s;
+	dest[1] = a[1]*s;
+}
+
+float vec2_dot(vec2 a, vec2 b) {
+	return (a[0]*b[0])+(a[1]*b[1]);
+}
+
+// Adapted from https://gamedev.stackexchange.com/questions/23743/whats-the-most-efficient-way-to-find-barycentric-coordinates
+void barycentric_from_cartesian(vec2 p, vec2 a, vec2 b, vec2 c, vec3 uvw) {
+	vec2 v0, v1, v2;
+	vec2_sub(b, a, v0);
+	vec2_sub(c, a, v1);
+	vec2_sub(p, a, v2);
+
+	float d00 = vec2_dot(v0, v0);
+	float d01 = vec2_dot(v0, v1);
+	float d11 = vec2_dot(v1, v1);
+	float d20 = vec2_dot(v2, v0);
+	float d21 = vec2_dot(v2, v1);
+	float denom = d00*d11 - d01*d01;
+
+	if (fabsf(denom) < 0.0000001) {
+		uvw[0] = 0;
+		uvw[1] = 0;
+		uvw[2] = 0;
+		return;
+	}
+
+	uvw[1] = (d11*d20 - d01*d21)/denom; // v
+	uvw[2] = (d00*d21 - d01*d20)/denom; // w
+	uvw[0] = 1.0 - uvw[1] - uvw[2]; // u
+}
+
+void cartesian_from_barycentric(vec3 uvw, vec2 a, vec2 b, vec2 c, vec2 p) {
+	float u = uvw[0];
+	float v = uvw[1];
+	float w = uvw[2];
+
+	vec2 ap, bp, cp;
+
+	// TODO: u v and w don't match up between Realtime Rendering 4th Ed and 
+	// Realtime Collision Detection. Figure out why.
+	vec2_scale(a, u, ap);
+	vec2_scale(b, v, bp);
+	vec2_scale(c, w, cp);
+
+	vec2_add(ap, bp, p);
+	vec2_add(p, cp, p);
+}
+
+
 typedef struct {
 	int *data;
 	int width;
@@ -220,7 +286,40 @@ int main(int argc, char** argv) {
 	printf("Mid Point: %d\n", mid_point);
 	printf("Middle ID: %d\n", array2d_get_at(&arr, mid_point-1, mid_point-1));
 
+	vec2 a, b, c, p;
 	
+	for (int y=0; y<arr.height; y++) {
+		for (int x=0; x<arr.width; x++) {
+			int id = array2d_get_at(&arr, x, y);
+			if (id == 1) {
+				a[0] = x;
+				a[1] = y;
+			} else if (id == 2) {
+				b[0] = x;
+				b[1] = y;
+			} else if (id == 3) {
+				c[0] = x;
+				c[1] = y;
+			} else if (id == 2026) {
+				p[0] = x;
+				p[1] = y;
+			}
+		}
+	}
+	printf("Id 1 at (%f,%f)\n",    a[0], a[1]);
+	printf("Id 2 at (%f,%f)\n",    b[0], b[1]);
+	printf("Id 3 at (%f,%f)\n",    c[0], c[1]);
+	printf("Id 2026 at (%f,%f)\n", p[0], p[1]);
+
+	vec3 uvw;
+	vec2 ap = {47,30};
+	vec2 bp = {29,59};
+	vec2 cp = {56,35};
+	barycentric_from_cartesian(p, a, b, c, uvw);
+	cartesian_from_barycentric(uvw, ap, bp, cp, p);
+
+	printf("uvw: (%f, %f, %f)\n", uvw[0], uvw[1], uvw[2]);
+	printf("ID 2026 should be located at (%f, %f)\n", p[0], p[1]);
 
 	// // Print Map
 	// for (int y=0; y<arr.height; y++) {
