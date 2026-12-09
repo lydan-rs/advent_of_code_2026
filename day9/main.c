@@ -69,6 +69,25 @@ char trace_to_char(TRACE_TYPE t) {
 	}
 }
 
+size_t char_to_time(char c) {
+	switch (c) {
+		case '|':
+			return 2;
+		case '-':
+			return 3;
+		case 'F':
+			return 5;
+		case '7':
+			return 7;
+		case 'L':
+			return 11;
+		case 'J':
+			return 13;
+		default:
+			return 0;
+	}
+}
+
 typedef struct {
 	char data[INPUT_WIDTH*INPUT_WIDTH];
 	size_t width;
@@ -98,6 +117,18 @@ void print_grid(Grid* grid) {
 	}
 }
 
+size_t grid_print_time(Grid* grid) {
+	size_t total = 0;
+	for (int x=0; x<grid->width; x++) {
+		for (int y=0; y<grid->height; y++) {
+			size_t pos_factor = 1+y+(1000*x);
+			char c = char_at(grid, x, y);
+			total += pos_factor * char_to_time(c);
+		}
+	}
+	return total;
+}
+
 void read_grid(Grid* grid, const char* filename) {
 	char buffer[INPUT_WIDTH+2];
 	FILE* file = fopen(filename, "r");
@@ -111,6 +142,8 @@ void read_grid(Grid* grid, const char* filename) {
 		memcpy(memstart, buffer, width);
 		grid->height += 1;
 	}
+	 
+	fclose(file);
 }
 
 char decide_char(char l, char r, char t, char b) {
@@ -185,46 +218,59 @@ bool solve_tile(Grid* grid, int x,  int y) {
 	return true;
 }
 
-int main(int argc, char** argv) {
-	printf("%ld\n", sizeof(TRACE_TYPE));	
-	printf("%d\n", DAMG);	
-	printf("%d\n", DAMG|OBS);	
-	printf("%d\n", DAMG|OBS|VERT);	
-	TRACE_TYPE t = 255;
-	printf("%d\n", t);	
-	printf("%d\n", t & ~LTA);	
-
-	Grid grid  = {.width = 0, .height = 0};
-	read_grid(&grid, "example1.txt");
-	print_grid(&grid);
-	printf("\n");
-
+void solve_grid(Grid* grid) {
 	int num_changed = 1;
 	while (num_changed > 0){
-		printf("Solving...\n");
 		num_changed = 0;	
-		for (int y=0; y<grid.height; y++) {
-			for (int x=0; x<grid.width; x++) {
-				if (solve_tile(&grid, x, y)) {
+		for (int y=0; y<grid->height; y++) {
+			for (int x=0; x<grid->width; x++) {
+				if (solve_tile(grid, x, y)) {
 					num_changed += 1;
 				}
 			}
 		}
 	}
+}
+
+int main(int argc, char** argv) {
+
+	Grid grid  = {.width = 0, .height = 0};
+	size_t grid1_print_time = 0;
+	read_grid(&grid, "example1.txt");
 	print_grid(&grid);
 	printf("\n");
-	// bool did_something = solve_tile(&grid, 1, 0);
-	// printf("%d\n", did_something);
-	// char c = grid.data[1];
-	// printf("- vs %c\n", grid.data[1]);
-	// printf("%d\n", char_to_trace(c));
-	char c = decide_char('.', '#', 'X', '.');
-	printf("%c\n", c);
-	// TRACE_TYPE left_trace = char_to_trace('F');
-	// TRACE_TYPE right_trace = char_to_trace('7');
-	// TRACE_TYPE top_trace = char_to_trace('X');
-	// TRACE_TYPE bot_trace = char_to_trace('.');
-	// printf("%d %d %d %d\n", left_trace, right_trace, top_trace, bot_trace);
+	solve_grid(&grid);
+	grid1_print_time = grid_print_time(&grid);
+	print_grid(&grid);
+	printf("Grid 1 print time: %ld\n", grid1_print_time);
+	printf("\n");
+
+	Grid grid2  = {.width = 0, .height = 0};
+	size_t grid2_print_time;
+	read_grid(&grid2, "example2.txt");
+	print_grid(&grid2);
+	printf("\n");
+	solve_grid(&grid2);
+	grid2_print_time = grid_print_time(&grid2);
+	print_grid(&grid2);
+	printf("Grid 2 print time: %ld\n", grid2_print_time);
+	printf("\n");
+
+
+	Grid grid3 = {.data = {"F-7|#|L-J"}, .width = 3, .height=3};
+	print_grid(&grid3);
+	printf("Grid 3 print time: %ld\n", grid_print_time(&grid3));
+	printf("\n");
+
+	
+	Grid main_grid  = {.width = 0, .height = 0};
+	size_t main_grid_print_time;
+	read_grid(&main_grid, "day9_input.txt");
+	solve_grid(&main_grid);
+	main_grid_print_time = grid_print_time(&main_grid);
+	printf("Main grid print time: %ld\n", main_grid_print_time);
+	printf("\n");
+
 
 	return 0;
 }
