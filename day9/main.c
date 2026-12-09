@@ -15,7 +15,7 @@ typedef enum {
 	LTB   = 1 << 5,
 	RTA   = 1 << 6,
 	LTA   = 1 << 7,
-	ERROR = 0,
+	ERROR = 1 << 8,
 	UNKNOWN,
 } TRACE_TYPE;
 
@@ -114,68 +114,51 @@ void read_grid(Grid* grid, const char* filename) {
 }
 
 char decide_char(char l, char r, char t, char b) {
-	TRACE_TYPE left_trace = char_to_trace(l);
-	TRACE_TYPE right_trace = char_to_trace(r);
-	TRACE_TYPE top_trace = char_to_trace(t);
-	TRACE_TYPE bot_trace = char_to_trace(b);
+	TRACE_TYPE possible_traces = 0;
+	// printf("%c %c %c %c\n", l, r, t, b);
+	TRACE_TYPE lt = char_to_trace(l);
+	TRACE_TYPE rt = char_to_trace(r);
+	TRACE_TYPE tt = char_to_trace(t);
+	TRACE_TYPE bt = char_to_trace(b);
+	// printf("%d %d %d %d\n", lt, rt, tt, bt);
 
-	TRACE_TYPE possible_traces = 255;
-	possible_traces = possible_traces & ~DAMG;
-	possible_traces = possible_traces & ~OBS;
+	// This bit figures out if traces can be connected.
+	// Eg if the top and bottom traces connect into the 
+	// middle cell, then a vertical connection is an option.
+	TRACE_TYPE to = tt & (VERT|RTB|LTB);
+	TRACE_TYPE bo = bt & (VERT|RTA|LTA);
+	TRACE_TYPE lo = lt & (HORIZ|RTA|RTB);
+	TRACE_TYPE ro = rt & (HORIZ|LTA|LTB);
+	if ( to && bo ) { possible_traces = possible_traces|VERT;  }
+	if ( to && lo ) { possible_traces = possible_traces|LTA;   }
+	if ( to && ro ) { possible_traces = possible_traces|RTA;   }
+	if ( lo && ro ) { possible_traces = possible_traces|HORIZ; }
+	if ( bo && lo ) { possible_traces = possible_traces|LTB;   }
+	if ( bo && ro ) { possible_traces = possible_traces|RTB;   }
 
-	
-	if (
-			top_trace == ERROR
-			|| top_trace == OBS
-			|| top_trace == HORIZ
-			|| top_trace == RTA
-			|| top_trace == LTA
-			) { 
-		TRACE_TYPE impossible_traces = VERT|RTA|LTA;
-		possible_traces = possible_traces & ~impossible_traces;
-	}
+	// This bit figures out if surrounding cells steer in any direction.
+	// Eg, if both left and right are obsticles, then that suggests that 
+	// a vertical trace should happen.
+	TRACE_TYPE tc = tt & (ERROR|OBS|HORIZ|LTA|RTA);
+	TRACE_TYPE bc = bt & (ERROR|OBS|HORIZ|LTB|RTB);
+	TRACE_TYPE lc = lt & (ERROR|OBS|VERT|LTA|LTB);
+	TRACE_TYPE rc = rt & (ERROR|OBS|VERT|RTA|RTB);
+	if ( lc && rc ) { possible_traces = possible_traces|VERT;  }
+	if ( tc && bc ) { possible_traces = possible_traces|HORIZ; }
+	if ( tc && lc ) { possible_traces = possible_traces|RTB;   }
+	if ( tc && rc ) { possible_traces = possible_traces|LTB;   }
+	if ( bc && lc ) { possible_traces = possible_traces|RTA;   }
+	if ( bc && rc ) { possible_traces = possible_traces|LTA;   }
+	// printf("%d %d %d %d\n", lc, rc, tc, bc);
 
-	if (
-			bot_trace == ERROR
-			|| bot_trace == OBS
-			|| bot_trace == HORIZ
-			|| bot_trace == RTB
-			|| bot_trace == LTB
-			) { 
-		TRACE_TYPE impossible_traces = VERT|RTB|LTB;
-		possible_traces = possible_traces & ~impossible_traces;
-	}
-
-	if (
-			left_trace == ERROR
-			|| left_trace == OBS
-			|| left_trace == VERT
-			|| left_trace == LTA
-			|| left_trace == LTB
-			) { 
-		TRACE_TYPE impossible_traces = HORIZ|LTB|LTA;
-		possible_traces = possible_traces & ~impossible_traces;
-	}
-
-	if (
-			right_trace == ERROR
-			|| right_trace == OBS
-			|| right_trace == VERT
-			|| right_trace == RTA
-			|| right_trace == RTB
-			) { 
-		TRACE_TYPE impossible_traces = HORIZ|RTB|RTA;
-		possible_traces = possible_traces & ~impossible_traces;
-	}
-
-	if (possible_traces == ERROR) {
-		return trace_to_char(ERROR);
-	} else if (char_to_trace(trace_to_char(possible_traces)) == UNKNOWN) {
+	// printf("%d\n", possible_traces);
+	if (possible_traces == 0) {
 		return trace_to_char(DAMG);
+	} else if (char_to_trace(trace_to_char(possible_traces)) == UNKNOWN) {
+		return trace_to_char(UNKNOWN);
 	} else {
 		return trace_to_char(possible_traces);
 	}
-
 }
 
 bool solve_tile(Grid* grid, int x,  int y) {
@@ -229,6 +212,19 @@ int main(int argc, char** argv) {
 		}
 	}
 	print_grid(&grid);
+	printf("\n");
+	// bool did_something = solve_tile(&grid, 1, 0);
+	// printf("%d\n", did_something);
+	// char c = grid.data[1];
+	// printf("- vs %c\n", grid.data[1]);
+	// printf("%d\n", char_to_trace(c));
+	char c = decide_char('.', '#', 'X', '.');
+	printf("%c\n", c);
+	// TRACE_TYPE left_trace = char_to_trace('F');
+	// TRACE_TYPE right_trace = char_to_trace('7');
+	// TRACE_TYPE top_trace = char_to_trace('X');
+	// TRACE_TYPE bot_trace = char_to_trace('.');
+	// printf("%d %d %d %d\n", left_trace, right_trace, top_trace, bot_trace);
 
 	return 0;
 }
