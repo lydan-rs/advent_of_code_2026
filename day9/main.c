@@ -236,13 +236,16 @@ void partial_solve(Grid* grid) {
 	}
 }
 
+
 void read_and_solve(const char* filename, bool print_grid) {
 	printf("----------------\n");
 	printf("Grid File: %s\n", filename);
+
 	Grid grid  = {.width = 0, .height = 0};
 	size_t print_time = 0;
 
 	read_grid(&grid, filename);
+
 	if (print_grid){
 		printf("Input Data\n");
 		grid_print(&grid);
@@ -250,6 +253,7 @@ void read_and_solve(const char* filename, bool print_grid) {
 	}
 
 	partial_solve(&grid);
+	
 	if (print_grid) {
 		printf("Pre-solve\n");
 		grid_print(&grid);
@@ -261,12 +265,209 @@ void read_and_solve(const char* filename, bool print_grid) {
 	printf("----------------\n\n");
 }
 
+typedef enum {
+	LEFT  = 1 << 0,
+	RIGHT = 1 << 1,
+	UP    = 1 << 2,
+	DOWN  = 1 << 3,
+} DIRECTION;
+
+DIRECTION direction_invert(DIRECTION d){
+	 if (d == LEFT)  { return RIGHT; }
+	 if (d == RIGHT) { return LEFT; }
+	 if (d == UP)    { return DOWN; }
+	 if (d == DOWN)  { return UP; }
+	 assert(false);
+}
+
+void move(DIRECTION d, int* x, int* y) {
+	switch (d) {
+		case LEFT:
+			*x -= 1;
+			return;
+		case RIGHT:
+			*x += 1;
+			return;
+		case UP:
+			*y -= 1;
+			return;
+		case DOWN:
+			*y += 1;
+			return;
+		default:
+			assert(false);
+	}
+}
+
+bool move_is_valid(TRACE_TYPE from, TRACE_TYPE to, DIRECTION d) {
+
+	switch (d) {
+		case UP:
+			if (from&(VERT|RTA|LTA) && to&(VERT|RTB|LTB) ) { return true; }
+			break;
+		case DOWN:
+			if (from&(VERT|RTB|LTB) && to&(VERT|RTA|LTA) ) { return true; }
+			break;
+		case LEFT:
+			if (from&(HORIZ|LTA|LTB) && to&(HORIZ|RTB|RTA) ) { return true; }
+			break;
+		case RIGHT:
+			if (from&(HORIZ|RTA|RTB) && to&(HORIZ|LTA|LTB) ) { return true; }
+			break;
+		default:
+			assert(false);
+	}
+
+
+	return false;
+}
+
+TRACE_TYPE trace_at(Grid* grid, int x, int y) {
+	return char_to_trace(char_at(grid, x, y));
+}
+
+DIRECTION pick_next_direction(TRACE_TYPE current, DIRECTION from_dir) {
+	switch (current) {
+		case HORIZ:
+			if (from_dir==LEFT) { return RIGHT; } else { return LEFT; }
+			break;
+		case LTB:
+			if (from_dir==LEFT) { return DOWN; } else { return LEFT; }
+			break;
+		case LTA:
+			if (from_dir==LEFT) { return UP; } else { return LEFT; }
+			break;
+		case VERT:
+			if (from_dir==DOWN) { return UP; } else { return DOWN; }
+			break;
+		case RTA:
+			if (from_dir==RIGHT) { return UP; } else { return RIGHT; }
+			break;
+		case RTB:
+			if (from_dir==RIGHT) { return DOWN; } else { return RIGHT; }
+			break;
+		default:
+			assert(false);
+	}
+	assert(false);
+}
+
+bool grid_is_valid(Grid* grid) {
+	int w = grid->width;
+	int h = grid->height;
+	int trace_length = w*h;
+	int start_x, start_y;
+	int x, y;
+	DIRECTION next_direction;
+
+	// Pre check:
+	// > Are any damaged, errored or unknown cells present?
+	// > If yes then board is invalid.
+	// Otherwise the expected trace loop is equal to
+	// the number of cells minus the number of obsitles;
+	for (int y=0; y<h; y++) {
+		for (int x=0; x<w; x++) {
+			// char c = char_at(grid, x, y);
+			// TRACE_TYPE ct = char_to_trace(c);
+			TRACE_TYPE ct = trace_at(grid, x, y);
+			if (ct & (DAMG|ERROR|UNKNOWN)) {
+				printf("Illegal trace found. Invalid.\n");
+				return false;
+			} else if (ct == OBS) {
+				trace_length -= 1;
+			} else {
+				start_x = x;
+				start_y = y;
+			}
+		}
+	}
+
+
+	x = start_x;
+	y = start_y;
+	// Pick starting direction.
+	switch (trace_at(grid, x, y)) {
+		case VERT:
+		case RTA:
+		case LTA:
+			next_direction = UP;
+			break;
+		case LTB:
+		case RTB:
+			next_direction = DOWN;
+			break;
+		case HORIZ:
+			next_direction = RIGHT;
+			break;
+		default:
+			assert(false);
+	}
+
+	// Validation
+	// Follow the trace from any starting trace cell.
+	// Failure conditions:
+	// 1 - Trace runs into an obsitcle or closed trace.
+	// 2 - We reach the start position in fewer steps than expected.
+	// 3 - We do not reach the start position in the steps expected.
+	for (size_t i=0; i<trace_length; i++) {
+		char fc = char_at(grid, x, y);
+		TRACE_TYPE from = trace_at(grid, x, y);
+		move(next_direction, &x, &y);
+		char tc = char_at(grid, x, y);
+		TRACE_TYPE to = trace_at(grid, x, y);
+
+		if (!move_is_valid(from, to, next_direction)) {
+			printf("Movde from %c to %c is illegal.\n", fc, tc);
+			return false; 
+		}
+		if (x==start_x && y==start_y && i<(trace_length-1)) { 
+			printf("Reached starting position too early. Short loop present.\n");
+			return false;	
+		}
+		next_direction = pick_next_direction(to, direction_invert(next_direction));
+	}
+	
+	if (x != start_x || y != start_y) {
+		printf("Failed to reach the starting position. Short loop present.\n");
+		return false;
+	}
+
+	return true;
+}
+
+
+
+void test_validator(const char* filename) {
+	printf("----------------\n");
+	printf("Grid File: %s\n", filename);
+
+	Grid grid  = {.width = 0, .height = 0};
+	size_t print_time = 0;
+
+	read_grid(&grid, filename);
+	bool is_valid = grid_is_valid(&grid);
+	if (is_valid) {
+		printf("Grid %s is valid.\n", filename);
+		print_time = grid_print_time(&grid);
+		printf("Print time: %ld\n", print_time);
+	} else {
+		printf("Grid %s IS NOT valid.\n", filename);
+	}
+}
+
 int main(int argc, char** argv) {
 	read_and_solve("example1.txt", true);
 	read_and_solve("example2.txt", true);
 	read_and_solve("example3.txt", true);
 
 	read_and_solve("day9_input.txt", false);
+
+	test_validator("example3.txt");
+	test_validator("example1.txt");
+	test_validator("example1_solved.txt");
+	test_validator("example2.txt");
+	test_validator("example2_solved.txt");
+	test_validator("day9_input.txt");
 
 	return 0;
 }
