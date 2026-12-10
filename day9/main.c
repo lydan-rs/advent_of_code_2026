@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -95,9 +96,12 @@ typedef struct {
 } Grid;
 
 char char_at(Grid* grid, int x, int y) {
-	assert(x >= 0 && x < grid->width);
-	assert(y >= 0 && y < grid->height);
-	int index = (y*grid->width) + x;
+	int w = grid->width;
+	int h = grid->height;
+	if (x<0 || y<0 || x>=w || y>=h) {
+		return trace_to_char(OBS);
+	}
+	int index = (y*w)+x;
 	char c = grid->data[index];
 	return c;
 }
@@ -109,7 +113,7 @@ void set_at(Grid* grid, int x, int y, char c) {
 	grid->data[index] = c;
 }
 
-void print_grid(Grid* grid) {
+void grid_print(Grid* grid) {
 	for (int y=0; y<grid->height; y++) {
 		char* start = grid->data + (y*grid->width);
 		fwrite(start, 1, grid->width, stdout);
@@ -200,15 +204,15 @@ bool solve_tile(Grid* grid, int x,  int y) {
 		return false;
 	}
 
-	char l = trace_to_char(ERROR);
-	char r = l;
-	char t = l;
-	char b = l;
+	char l = char_at(grid, x-1, y);
+	char r = char_at(grid, x+1, y);
+	char t = char_at(grid, x, y-1);
+	char b = char_at(grid, x, y+1);
 
-	if (x > 0) { l = char_at(grid, x-1, y); }
-	if (x < grid->width-1) { r = char_at(grid, x+1, y); }
-	if (y > 0) { t = char_at(grid, x, y-1); }
-	if (y < grid->height-1) { b = char_at(grid, x, y+1); }
+	// if (x > 0) { l = char_at(grid, x-1, y); }
+	// if (x < grid->width-1) { r = char_at(grid, x+1, y); }
+	// if (y > 0) { t = char_at(grid, x, y-1); }
+	// if (y < grid->height-1) { b = char_at(grid, x, y+1); }
 
 	char result = decide_char(l, r, t, b);
 	set_at(grid, x, y, result);	
@@ -218,7 +222,7 @@ bool solve_tile(Grid* grid, int x,  int y) {
 	return true;
 }
 
-void solve_grid(Grid* grid) {
+void partial_solve(Grid* grid) {
 	int num_changed = 1;
 	while (num_changed > 0){
 		num_changed = 0;	
@@ -232,45 +236,37 @@ void solve_grid(Grid* grid) {
 	}
 }
 
-int main(int argc, char** argv) {
-
+void read_and_solve(const char* filename, bool print_grid) {
+	printf("----------------\n");
+	printf("Grid File: %s\n", filename);
 	Grid grid  = {.width = 0, .height = 0};
-	size_t grid1_print_time = 0;
-	read_grid(&grid, "example1.txt");
-	print_grid(&grid);
-	printf("\n");
-	solve_grid(&grid);
-	grid1_print_time = grid_print_time(&grid);
-	print_grid(&grid);
-	printf("Grid 1 print time: %ld\n", grid1_print_time);
-	printf("\n");
+	size_t print_time = 0;
 
-	Grid grid2  = {.width = 0, .height = 0};
-	size_t grid2_print_time;
-	read_grid(&grid2, "example2.txt");
-	print_grid(&grid2);
-	printf("\n");
-	solve_grid(&grid2);
-	grid2_print_time = grid_print_time(&grid2);
-	print_grid(&grid2);
-	printf("Grid 2 print time: %ld\n", grid2_print_time);
-	printf("\n");
+	read_grid(&grid, filename);
+	if (print_grid){
+		printf("Input Data\n");
+		grid_print(&grid);
+		printf("\n");
+	}
 
+	partial_solve(&grid);
+	if (print_grid) {
+		printf("Pre-solve\n");
+		grid_print(&grid);
+		printf("\n");
+	}
 
-	Grid grid3 = {.data = {"F-7|#|L-J"}, .width = 3, .height=3};
-	print_grid(&grid3);
-	printf("Grid 3 print time: %ld\n", grid_print_time(&grid3));
-	printf("\n");
+	print_time = grid_print_time(&grid);
+	printf("Print time: %ld\n", print_time);
+	printf("----------------\n\n");
+}
 
-	
-	Grid main_grid  = {.width = 0, .height = 0};
-	size_t main_grid_print_time;
-	read_grid(&main_grid, "day9_input.txt");
-	solve_grid(&main_grid);
-	main_grid_print_time = grid_print_time(&main_grid);
-	printf("Main grid print time: %ld\n", main_grid_print_time);
-	printf("\n");
+int main(int argc, char** argv) {
+	read_and_solve("example1.txt", true);
+	read_and_solve("example2.txt", true);
+	read_and_solve("example3.txt", true);
 
+	read_and_solve("day9_input.txt", false);
 
 	return 0;
 }
