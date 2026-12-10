@@ -392,14 +392,12 @@ DIRECTION pick_next_direction(TRACE_TYPE current, DIRECTION from_dir) {
 	assert(false);
 }
 
-bool grid_is_valid(Grid* grid, int start_x, int start_y) {
+bool detect_loop(Grid* grid, int start_x, int start_y, int* length) {
 	int w = grid->width;
 	int h = grid->height;
 	int trace_length = grid->trace_length;
 	int x, y;
 	DIRECTION next_direction;
-
-
 
 	x = start_x;
 	y = start_y;
@@ -421,13 +419,8 @@ bool grid_is_valid(Grid* grid, int start_x, int start_y) {
 			assert(false);
 	}
 
-	// Validation
-	// Follow the trace from any starting trace cell.
-	// Failure conditions:
-	// 1 - Trace runs into an obsitcle or closed trace.
-	// 2 - We reach the start position in fewer steps than expected.
-	// 3 - We do not reach the start position in the steps expected.
 	for (size_t i=0; i<trace_length; i++) {
+		*length = i+1;
 		char fc = char_at(grid, x, y);
 		TRACE_TYPE from = trace_at(grid, x, y);
 		move(next_direction, &x, &y);
@@ -435,22 +428,84 @@ bool grid_is_valid(Grid* grid, int start_x, int start_y) {
 		TRACE_TYPE to = trace_at(grid, x, y);
 
 		if (!move_is_valid(from, to, next_direction)) {
-			// printf("Movde from %c to %c is illegal.\n", fc, tc);
 			return false; 
 		}
-		if (x==start_x && y==start_y && i<(trace_length-1)) { 
-			// printf("Reached starting position too early. Short loop present.\n");
-			return false;	
+		if (x==start_x && y==start_y) { 
+			return true;	
 		}
 		next_direction = pick_next_direction(to, direction_invert(next_direction));
 	}
 
-	if (x != start_x || y != start_y) {
-		// printf("Failed to reach the starting position. Short loop present.\n");
-		return false;
-	}
-
 	return true;
+}
+
+
+bool grid_is_valid(Grid* grid, int start_x, int start_y) {
+	int w = grid->width;
+	int h = grid->height;
+	int trace_length = grid->trace_length;
+	int length = 0;
+	bool loop_present = detect_loop(grid, start_x, start_y, &length);
+	if (loop_present && length == trace_length) {
+		return true;
+	} 
+	return false;
+
+	// int x, y;
+	// DIRECTION next_direction;
+	//
+	//
+	//
+	// x = start_x;
+	// y = start_y;
+	// // Pick starting direction.
+	// switch (trace_at(grid, x, y)) {
+	// 	case VERT:
+	// 	case RTA:
+	// 	case LTA:
+	// 		next_direction = UP;
+	// 		break;
+	// 	case LTB:
+	// 	case RTB:
+	// 		next_direction = DOWN;
+	// 		break;
+	// 	case HORIZ:
+	// 		next_direction = RIGHT;
+	// 		break;
+	// 	default:
+	// 		assert(false);
+	// }
+	//
+	// // Validation
+	// // Follow the trace from any starting trace cell.
+	// // Failure conditions:
+	// // 1 - Trace runs into an obsitcle or closed trace.
+	// // 2 - We reach the start position in fewer steps than expected.
+	// // 3 - We do not reach the start position in the steps expected.
+	// for (size_t i=0; i<trace_length; i++) {
+	// 	char fc = char_at(grid, x, y);
+	// 	TRACE_TYPE from = trace_at(grid, x, y);
+	// 	move(next_direction, &x, &y);
+	// 	char tc = char_at(grid, x, y);
+	// 	TRACE_TYPE to = trace_at(grid, x, y);
+	//
+	// 	if (!move_is_valid(from, to, next_direction)) {
+	// 		// printf("Movde from %c to %c is illegal.\n", fc, tc);
+	// 		return false; 
+	// 	}
+	// 	if (x==start_x && y==start_y && i<(trace_length-1)) { 
+	// 		// printf("Reached starting position too early. Short loop present.\n");
+	// 		return false;	
+	// 	}
+	// 	next_direction = pick_next_direction(to, direction_invert(next_direction));
+	// }
+	//
+	// if (x != start_x || y != start_y) {
+	// 	// printf("Failed to reach the starting position. Short loop present.\n");
+	// 	return false;
+	// }
+	//
+	// return true;
 }
 
 void find_next_trace_of_type(Grid* grid, int *x, int *y, TRACE_TYPE type) {
@@ -501,8 +556,11 @@ bool recursive_search(Grid* grid, PosStack* stack, size_t idx);
 bool handle_trace(Grid* grid, PosStack* stack, size_t idx, TRACE_TYPE type) {
 	int x = stack->pos[idx].x;
 	int y = stack->pos[idx].y;
+	int loop_length = 0;
 
 	set_at(grid, x, y, trace_to_char(type));
+	
+	// Early check for loop.
 
 	if (idx+1 == stack->stack_top) {
 		// printf("Evaluating grid from cell %d %d\n", x, y);
@@ -511,6 +569,11 @@ bool handle_trace(Grid* grid, PosStack* stack, size_t idx, TRACE_TYPE type) {
 			return true;
 		}
 	} else {
+		bool loop_present = detect_loop(grid, x, y, &loop_length);
+		if (loop_present) {
+			set_at(grid, x, y, trace_to_char(DAMG));
+			return false;
+		}
 		bool success = recursive_search(grid, stack, idx+1);
 		if (success){ return true; }
 	}
@@ -658,8 +721,9 @@ int main(int argc, char** argv) {
 	//
 	// read_and_solve("day9_input.txt", false, false);
 
-	// read_and_solve("example1.txt", true, true);
-	read_and_solve("example2.txt", true, true);
+	read_and_solve("example1.txt", true, false);
+	read_and_solve("example2.txt", true, false);
+	read_and_solve("day9_input.txt", true, false);
 
 	TRACE_TYPE t = find_all_traces(HORIZ, DAMG, OBS, DAMG);
 	printf("%d\n", t);
