@@ -6,6 +6,12 @@
 
 #define INPUT_WIDTH 140
 
+typedef struct {
+	char data[INPUT_WIDTH*INPUT_WIDTH];
+	size_t width;
+	size_t height;
+	size_t trace_length;
+} Grid;
 
 typedef enum {
 	DAMG  = 1 << 0,
@@ -19,6 +25,16 @@ typedef enum {
 	ERROR = 1 << 8,
 	UNKNOWN = 1 << 9,
 } TRACE_TYPE;
+
+
+typedef enum {
+	LEFT  = 1 << 0,
+	RIGHT = 1 << 1,
+	UP    = 1 << 2,
+	DOWN  = 1 << 3,
+} DIRECTION;
+
+TRACE_TYPE trace_at(Grid* grid, int x, int y);
 
 TRACE_TYPE char_to_trace(char c) {
 	switch (c) {
@@ -94,11 +110,6 @@ size_t char_to_time(char c) {
 	}
 }
 
-typedef struct {
-	char data[INPUT_WIDTH*INPUT_WIDTH];
-	size_t width;
-	size_t height;
-} Grid;
 
 char char_at(Grid* grid, int x, int y) {
 	int w = grid->width;
@@ -153,6 +164,19 @@ void read_grid(Grid* grid, const char* filename) {
 	}
 
 	fclose(file);
+	int w = grid->width;
+	int h = grid->height;
+	int trace_length = w*h;
+	for (int y=0; y<h; y++) {
+		for (int x=0; x<w; x++) {
+			TRACE_TYPE ct = trace_at(grid, x, y);
+			if (ct == OBS) {
+				trace_length -= 1;
+			}
+		}
+	}
+	grid->trace_length = trace_length;
+	
 }
 
 TRACE_TYPE trace_at(Grid* grid, int x, int y) {
@@ -273,12 +297,6 @@ void partial_solve(Grid* grid) {
 
 
 
-typedef enum {
-	LEFT  = 1 << 0,
-	RIGHT = 1 << 1,
-	UP    = 1 << 2,
-	DOWN  = 1 << 3,
-} DIRECTION;
 
 DIRECTION direction_invert(DIRECTION d){
 	if (d == LEFT)  { return RIGHT; }
@@ -357,35 +375,13 @@ DIRECTION pick_next_direction(TRACE_TYPE current, DIRECTION from_dir) {
 	assert(false);
 }
 
-bool grid_is_valid(Grid* grid) {
+bool grid_is_valid(Grid* grid, int start_x, int start_y) {
 	int w = grid->width;
 	int h = grid->height;
-	int trace_length = w*h;
-	int start_x, start_y;
+	int trace_length = grid->trace_length;
 	int x, y;
 	DIRECTION next_direction;
 
-	// Pre check:
-	// > Are any damaged, errored or unknown cells present?
-	// > If yes then board is invalid.
-	// Otherwise the expected trace loop is equal to
-	// the number of cells minus the number of obsitles;
-	for (int y=0; y<h; y++) {
-		for (int x=0; x<w; x++) {
-			// char c = char_at(grid, x, y);
-			// TRACE_TYPE ct = char_to_trace(c);
-			TRACE_TYPE ct = trace_at(grid, x, y);
-			if (ct & (DAMG|ERROR|UNKNOWN)) {
-				// printf("Illegal trace found. Invalid.\n");
-				return false;
-			} else if (ct == OBS) {
-				trace_length -= 1;
-			} else {
-				start_x = x;
-				start_y = y;
-			}
-		}
-	}
 
 
 	x = start_x;
@@ -440,7 +436,7 @@ bool grid_is_valid(Grid* grid) {
 	return true;
 }
 
-void find_next_damaged(Grid* grid, int *x, int *y) {
+void find_next_trace_of_type(Grid* grid, int *x, int *y, TRACE_TYPE type) {
 	int x_start = *x;
 	int y_start = *y;
 
@@ -460,7 +456,7 @@ void find_next_damaged(Grid* grid, int *x, int *y) {
 
 	for (int _y=y_start; _y<grid->height; _y++) {
 		for (int _x=x_start; _x<grid->width; _x++) {
-			if (trace_at(grid, _x, _y) == DAMG) {
+			if (trace_at(grid, _x, _y) & type) {
 				*x = _x;
 				*y = _y;
 				return;
@@ -472,21 +468,24 @@ void find_next_damaged(Grid* grid, int *x, int *y) {
 void find_first_damaged(Grid* grid, int* x, int* y) {
 	*x = -1;
 	*y = 0;
-	find_next_damaged(grid, x, y);
+	find_next_trace_of_type(grid, x, y, DAMG);
+}
+
+void find_first_trace(Grid* grid, int* x, int* y) {
+	*x = -1;
+	*y = 0;
+	find_next_trace_of_type(grid, x, y, (HORIZ|VERT|RTA|LTA|RTB|LTB));
 }
 
 
 bool recursive_search(Grid* grid, int x, int y);
 
-bool handle_trace(Grid* grid, int x, int y, TRACE_TYPE type) {
+bool handle_trace(Grid* grid, int x, int y, TRACE_TYPE type, int next_x, int next_y) {
 	set_at(grid, x, y, trace_to_char(type));
-	int next_x = x;
-	int next_y = y;
-	find_next_damaged(grid, &next_x, &next_y);
 
 	if (next_x==-1 || next_y==-1) {
 		// printf("Evaluating grid from cell %d %d\n", x, y);
-		bool valid_path = grid_is_valid(grid);
+		bool valid_path = grid_is_valid(grid, x, y);
 		if (valid_path) {
 			return true;
 		}
@@ -512,13 +511,17 @@ bool recursive_search(Grid* grid, int x, int y) {
 	TRACE_TYPE t = trace_at(grid, x, y-1);
 	TRACE_TYPE b = trace_at(grid, x, y+1);
 	
+	int next_x = x;
+	int next_y = y;
+	find_next_trace_of_type(grid, &next_x, &next_y, DAMG);
+	
 	// candidate_traces = find_connection_traces(l, r, t, b);
 	// // Handle connections between two traces
 	// for (size_t i=0; i<list_len; i++) {
 	// 	TRACE_TYPE type = trace_list[i];
 	// 		if (candidate_traces & type) {
 	// 			tried_traces = tried_traces|type;
-	// 			bool success = handle_trace(grid, x, y, type);
+	// 			bool success = handle_trace(grid, x, y, type, next_x, next_y);
 	// 			if (success) { return true; }
 	// 	}
 	// }
@@ -529,18 +532,13 @@ bool recursive_search(Grid* grid, int x, int y) {
 	// 	TRACE_TYPE type = trace_list[i];
 	// 		if ((candidate_traces & type) && ~(tried_traces&type)) {
 	// 			tried_traces = tried_traces|type;
-	// 			bool success = handle_trace(grid, x, y, type);
+	// 			bool success = handle_trace(grid, x, y, type, next_x, next_y);
 	// 			if (success) { return true; }
 	// 	}
 	// }
 
 
 	candidate_traces = find_all_traces(l, r, t, b);
-	// printf("%d\n", candidate_traces);
-	// printf("%d\n", l);
-	// printf("%d\n", r);
-	// printf("%d\n", t);
-	// printf("%d\n", b);
 	// Handle avoidance between two obsticles
 	for (size_t i=0; i<list_len; i++) {
 		// printf("Checking traces.\n");
@@ -549,7 +547,7 @@ bool recursive_search(Grid* grid, int x, int y) {
 			if ((candidate_traces & type)) {
 				// printf("Checking type.\n");
 				tried_traces = tried_traces|type;
-				bool success = handle_trace(grid, x, y, type);
+				bool success = handle_trace(grid, x, y, type, next_x, next_y);
 				if (success) { return true; }
 		}
 	}
@@ -588,7 +586,12 @@ void test_validator(const char* filename) {
 	size_t print_time = 0;
 
 	read_grid(&grid, filename);
-	bool is_valid = grid_is_valid(&grid);
+
+	int start_x;
+	int start_y; 
+	find_first_trace(&grid, &start_x, &start_y);
+
+	bool is_valid = grid_is_valid(&grid, start_x, start_y);
 	if (is_valid) {
 		printf("Grid %s is valid.\n", filename);
 		print_time = grid_print_time(&grid);
