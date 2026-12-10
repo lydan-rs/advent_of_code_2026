@@ -70,6 +70,11 @@ char trace_to_char(TRACE_TYPE t) {
 	}
 }
 
+bool trace_is_unknown(TRACE_TYPE t) {
+	TRACE_TYPE t_conv = char_to_trace(trace_to_char(t));
+	return t_conv == UNKNOWN;
+}
+
 size_t char_to_time(char c) {
 	switch (c) {
 		case '|':
@@ -146,26 +151,23 @@ void read_grid(Grid* grid, const char* filename) {
 		memcpy(memstart, buffer, width);
 		grid->height += 1;
 	}
-	 
+
 	fclose(file);
 }
 
-char decide_char(char l, char r, char t, char b) {
-	TRACE_TYPE possible_traces = 0;
-	// printf("%c %c %c %c\n", l, r, t, b);
-	TRACE_TYPE lt = char_to_trace(l);
-	TRACE_TYPE rt = char_to_trace(r);
-	TRACE_TYPE tt = char_to_trace(t);
-	TRACE_TYPE bt = char_to_trace(b);
-	// printf("%d %d %d %d\n", lt, rt, tt, bt);
+TRACE_TYPE trace_at(Grid* grid, int x, int y) {
+	return char_to_trace(char_at(grid, x, y));
+}
 
+TRACE_TYPE find_connection_traces(TRACE_TYPE l, TRACE_TYPE r, TRACE_TYPE t, TRACE_TYPE b){
+	TRACE_TYPE possible_traces = 0;
 	// This bit figures out if traces can be connected.
 	// Eg if the top and bottom traces connect into the 
 	// middle cell, then a vertical connection is an option.
-	TRACE_TYPE to = tt & (VERT|RTB|LTB);
-	TRACE_TYPE bo = bt & (VERT|RTA|LTA);
-	TRACE_TYPE lo = lt & (HORIZ|RTA|RTB);
-	TRACE_TYPE ro = rt & (HORIZ|LTA|LTB);
+	TRACE_TYPE to = t & (VERT|RTB|LTB);
+	TRACE_TYPE bo = b & (VERT|RTA|LTA);
+	TRACE_TYPE lo = l & (HORIZ|RTA|RTB);
+	TRACE_TYPE ro = r & (HORIZ|LTA|LTB);
 	if ( to && bo ) { possible_traces = possible_traces|VERT;  }
 	if ( to && lo ) { possible_traces = possible_traces|LTA;   }
 	if ( to && ro ) { possible_traces = possible_traces|RTA;   }
@@ -173,22 +175,46 @@ char decide_char(char l, char r, char t, char b) {
 	if ( bo && lo ) { possible_traces = possible_traces|LTB;   }
 	if ( bo && ro ) { possible_traces = possible_traces|RTB;   }
 
+	return possible_traces;
+}
+
+TRACE_TYPE find_avoiding_traces(TRACE_TYPE l, TRACE_TYPE r, TRACE_TYPE t, TRACE_TYPE b){
+	TRACE_TYPE possible_traces = 0;
 	// This bit figures out if surrounding cells steer in any direction.
 	// Eg, if both left and right are obsticles, then that suggests that 
 	// a vertical trace should happen.
-	TRACE_TYPE tc = tt & (ERROR|OBS|HORIZ|LTA|RTA);
-	TRACE_TYPE bc = bt & (ERROR|OBS|HORIZ|LTB|RTB);
-	TRACE_TYPE lc = lt & (ERROR|OBS|VERT|LTA|LTB);
-	TRACE_TYPE rc = rt & (ERROR|OBS|VERT|RTA|RTB);
+	TRACE_TYPE tc = t & (ERROR|OBS|HORIZ|LTA|RTA);
+	TRACE_TYPE bc = b & (ERROR|OBS|HORIZ|LTB|RTB);
+	TRACE_TYPE lc = l & (ERROR|OBS|VERT|LTA|LTB);
+	TRACE_TYPE rc = r & (ERROR|OBS|VERT|RTA|RTB);
 	if ( lc && rc ) { possible_traces = possible_traces|VERT;  }
 	if ( tc && bc ) { possible_traces = possible_traces|HORIZ; }
 	if ( tc && lc ) { possible_traces = possible_traces|RTB;   }
 	if ( tc && rc ) { possible_traces = possible_traces|LTB;   }
 	if ( bc && lc ) { possible_traces = possible_traces|RTA;   }
 	if ( bc && rc ) { possible_traces = possible_traces|LTA;   }
-	// printf("%d %d %d %d\n", lc, rc, tc, bc);
 
-	// printf("%d\n", possible_traces);
+	return possible_traces;
+}
+
+TRACE_TYPE find_all_traces(TRACE_TYPE l, TRACE_TYPE r, TRACE_TYPE t, TRACE_TYPE b){
+	TRACE_TYPE possible_traces = (VERT|HORIZ|LTA|RTA|LTB|RTB);
+
+	if ( l & (OBS|ERROR|UNKNOWN|VERT|LTA|LTB) )  { possible_traces = possible_traces & ~(HORIZ|LTB|LTA); }
+	if ( r & (OBS|ERROR|UNKNOWN|VERT|RTA|RTB) )  { possible_traces = possible_traces & ~(HORIZ|RTB|RTA); }
+	if ( t & (OBS|ERROR|UNKNOWN|HORIZ|LTA|RTA) ) { possible_traces = possible_traces & ~(VERT|RTA|LTA); }
+	if ( b & (OBS|ERROR|UNKNOWN|HORIZ|LTB|RTB) ) { possible_traces = possible_traces & ~(HORIZ|LTB|RTB); }
+
+	return possible_traces;
+}
+char decide_char(char l, char r, char t, char b) {
+	TRACE_TYPE possible_traces = 0;
+	// printf("%c %c %c %c\n", l, r, t, b);
+	TRACE_TYPE lt = char_to_trace(l);
+	TRACE_TYPE rt = char_to_trace(r);
+	TRACE_TYPE tt = char_to_trace(t);
+	TRACE_TYPE bt = char_to_trace(b);
+
 	if (possible_traces == 0) {
 		return trace_to_char(DAMG);
 	} else if (char_to_trace(trace_to_char(possible_traces)) == UNKNOWN) {
@@ -204,18 +230,26 @@ bool solve_tile(Grid* grid, int x,  int y) {
 		return false;
 	}
 
-	char l = char_at(grid, x-1, y);
-	char r = char_at(grid, x+1, y);
-	char t = char_at(grid, x, y-1);
-	char b = char_at(grid, x, y+1);
+	TRACE_TYPE l = trace_at(grid, x-1, y);
+	TRACE_TYPE r = trace_at(grid, x+1, y);
+	TRACE_TYPE t = trace_at(grid, x, y-1);
+	TRACE_TYPE b = trace_at(grid, x, y+1);
 
-	// if (x > 0) { l = char_at(grid, x-1, y); }
-	// if (x < grid->width-1) { r = char_at(grid, x+1, y); }
-	// if (y > 0) { t = char_at(grid, x, y-1); }
-	// if (y < grid->height-1) { b = char_at(grid, x, y+1); }
+	char result = c;
 
-	char result = decide_char(l, r, t, b);
-	set_at(grid, x, y, result);	
+	TRACE_TYPE types = find_connection_traces(l, r, t, b) | find_avoiding_traces(l, r, t, b);
+
+	if (types == 0) {
+		result = trace_to_char(DAMG);
+		return false;
+	} else if (char_to_trace(trace_to_char(types)) == UNKNOWN) {
+		result = trace_to_char(UNKNOWN);
+	} else {
+		result = trace_to_char(types);
+	}
+
+	set_at(grid, x, y, result);
+
 	if (result == c) {
 		return false;
 	}
@@ -253,7 +287,7 @@ void read_and_solve(const char* filename, bool print_grid) {
 	}
 
 	partial_solve(&grid);
-	
+
 	if (print_grid) {
 		printf("Pre-solve\n");
 		grid_print(&grid);
@@ -273,11 +307,11 @@ typedef enum {
 } DIRECTION;
 
 DIRECTION direction_invert(DIRECTION d){
-	 if (d == LEFT)  { return RIGHT; }
-	 if (d == RIGHT) { return LEFT; }
-	 if (d == UP)    { return DOWN; }
-	 if (d == DOWN)  { return UP; }
-	 assert(false);
+	if (d == LEFT)  { return RIGHT; }
+	if (d == RIGHT) { return LEFT; }
+	if (d == UP)    { return DOWN; }
+	if (d == DOWN)  { return UP; }
+	assert(false);
 }
 
 void move(DIRECTION d, int* x, int* y) {
@@ -322,9 +356,6 @@ bool move_is_valid(TRACE_TYPE from, TRACE_TYPE to, DIRECTION d) {
 	return false;
 }
 
-TRACE_TYPE trace_at(Grid* grid, int x, int y) {
-	return char_to_trace(char_at(grid, x, y));
-}
 
 DIRECTION pick_next_direction(TRACE_TYPE current, DIRECTION from_dir) {
 	switch (current) {
@@ -426,7 +457,7 @@ bool grid_is_valid(Grid* grid) {
 		}
 		next_direction = pick_next_direction(to, direction_invert(next_direction));
 	}
-	
+
 	if (x != start_x || y != start_y) {
 		printf("Failed to reach the starting position. Short loop present.\n");
 		return false;
