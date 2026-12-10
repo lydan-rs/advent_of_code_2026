@@ -17,7 +17,7 @@ typedef enum {
 	RTA   = 1 << 6,
 	LTA   = 1 << 7,
 	ERROR = 1 << 8,
-	UNKNOWN,
+	UNKNOWN = 1 << 9,
 } TRACE_TYPE;
 
 TRACE_TYPE char_to_trace(char c) {
@@ -203,10 +203,11 @@ TRACE_TYPE find_all_traces(TRACE_TYPE l, TRACE_TYPE r, TRACE_TYPE t, TRACE_TYPE 
 	if ( l & (OBS|ERROR|UNKNOWN|VERT|LTA|LTB) )  { possible_traces = possible_traces & ~(HORIZ|LTB|LTA); }
 	if ( r & (OBS|ERROR|UNKNOWN|VERT|RTA|RTB) )  { possible_traces = possible_traces & ~(HORIZ|RTB|RTA); }
 	if ( t & (OBS|ERROR|UNKNOWN|HORIZ|LTA|RTA) ) { possible_traces = possible_traces & ~(VERT|RTA|LTA); }
-	if ( b & (OBS|ERROR|UNKNOWN|HORIZ|LTB|RTB) ) { possible_traces = possible_traces & ~(HORIZ|LTB|RTB); }
+	if ( b & (OBS|ERROR|UNKNOWN|HORIZ|LTB|RTB) ) { possible_traces = possible_traces & ~(VERT|LTB|RTB); }
 
 	return possible_traces;
 }
+
 char decide_char(char l, char r, char t, char b) {
 	TRACE_TYPE possible_traces = 0;
 	// printf("%c %c %c %c\n", l, r, t, b);
@@ -271,33 +272,6 @@ void partial_solve(Grid* grid) {
 }
 
 
-void read_and_solve(const char* filename, bool print_grid) {
-	printf("----------------\n");
-	printf("Grid File: %s\n", filename);
-
-	Grid grid  = {.width = 0, .height = 0};
-	size_t print_time = 0;
-
-	read_grid(&grid, filename);
-
-	if (print_grid){
-		printf("Input Data\n");
-		grid_print(&grid);
-		printf("\n");
-	}
-
-	partial_solve(&grid);
-
-	if (print_grid) {
-		printf("Pre-solve\n");
-		grid_print(&grid);
-		printf("\n");
-	}
-
-	print_time = grid_print_time(&grid);
-	printf("Print time: %ld\n", print_time);
-	printf("----------------\n\n");
-}
 
 typedef enum {
 	LEFT  = 1 << 0,
@@ -402,7 +376,7 @@ bool grid_is_valid(Grid* grid) {
 			// TRACE_TYPE ct = char_to_trace(c);
 			TRACE_TYPE ct = trace_at(grid, x, y);
 			if (ct & (DAMG|ERROR|UNKNOWN)) {
-				printf("Illegal trace found. Invalid.\n");
+				// printf("Illegal trace found. Invalid.\n");
 				return false;
 			} else if (ct == OBS) {
 				trace_length -= 1;
@@ -448,22 +422,160 @@ bool grid_is_valid(Grid* grid) {
 		TRACE_TYPE to = trace_at(grid, x, y);
 
 		if (!move_is_valid(from, to, next_direction)) {
-			printf("Movde from %c to %c is illegal.\n", fc, tc);
+			// printf("Movde from %c to %c is illegal.\n", fc, tc);
 			return false; 
 		}
 		if (x==start_x && y==start_y && i<(trace_length-1)) { 
-			printf("Reached starting position too early. Short loop present.\n");
+			// printf("Reached starting position too early. Short loop present.\n");
 			return false;	
 		}
 		next_direction = pick_next_direction(to, direction_invert(next_direction));
 	}
 
 	if (x != start_x || y != start_y) {
-		printf("Failed to reach the starting position. Short loop present.\n");
+		// printf("Failed to reach the starting position. Short loop present.\n");
 		return false;
 	}
 
 	return true;
+}
+
+void find_next_damaged(Grid* grid, int *x, int *y) {
+	int x_start = *x;
+	int y_start = *y;
+
+	// Move start forward 1 (we are finding next damaged after
+	// and not including start).
+	// If the x component goes to far, then we wrap back to the
+	// next row down.
+	x_start += 1;
+	if (x_start >= grid->width) {
+		x_start = 0;
+		y_start += 1;
+
+	}
+
+	*x = -1;
+	*y = -1;
+
+	for (int _y=y_start; _y<grid->height; _y++) {
+		for (int _x=x_start; _x<grid->width; _x++) {
+			if (trace_at(grid, _x, _y) == DAMG) {
+				*x = _x;
+				*y = _y;
+				return;
+			}
+		}
+	}
+}
+
+void find_first_damaged(Grid* grid, int* x, int* y) {
+	*x = -1;
+	*y = 0;
+	find_next_damaged(grid, x, y);
+}
+
+
+bool recursive_search(Grid* grid, int x, int y);
+
+bool handle_trace(Grid* grid, int x, int y, TRACE_TYPE type) {
+	set_at(grid, x, y, trace_to_char(type));
+	int next_x = x;
+	int next_y = y;
+	find_next_damaged(grid, &next_x, &next_y);
+
+	if (next_x==-1 || next_y==-1) {
+		// printf("Evaluating grid from cell %d %d\n", x, y);
+		bool valid_path = grid_is_valid(grid);
+		if (valid_path) {
+			return true;
+		}
+	} else {
+		bool success = recursive_search(grid, next_x, next_y);
+		if (success){ return true; }
+	}
+
+
+
+	set_at(grid, x, y, trace_to_char(DAMG));
+	return false;
+}
+
+bool recursive_search(Grid* grid, int x, int y) {
+	// printf("Recursive call from cell %d %d\n", x, y);
+	TRACE_TYPE candidate_traces;
+	TRACE_TYPE tried_traces = 0;
+	TRACE_TYPE trace_list[] = {VERT, HORIZ, RTB, RTA, LTB, LTA};
+	size_t list_len = 6;
+	TRACE_TYPE l = trace_at(grid, x-1, y);
+	TRACE_TYPE r = trace_at(grid, x+1, y);
+	TRACE_TYPE t = trace_at(grid, x, y-1);
+	TRACE_TYPE b = trace_at(grid, x, y+1);
+	
+	// candidate_traces = find_connection_traces(l, r, t, b);
+	// // Handle connections between two traces
+	// for (size_t i=0; i<list_len; i++) {
+	// 	TRACE_TYPE type = trace_list[i];
+	// 		if (candidate_traces & type) {
+	// 			tried_traces = tried_traces|type;
+	// 			bool success = handle_trace(grid, x, y, type);
+	// 			if (success) { return true; }
+	// 	}
+	// }
+	//
+	// candidate_traces = find_avoiding_traces(l, r, t, b);
+	// // Handle avoidance between two obsticles
+	// for (size_t i=0; i<list_len; i++) {
+	// 	TRACE_TYPE type = trace_list[i];
+	// 		if ((candidate_traces & type) && ~(tried_traces&type)) {
+	// 			tried_traces = tried_traces|type;
+	// 			bool success = handle_trace(grid, x, y, type);
+	// 			if (success) { return true; }
+	// 	}
+	// }
+
+
+	candidate_traces = find_all_traces(l, r, t, b);
+	// printf("%d\n", candidate_traces);
+	// printf("%d\n", l);
+	// printf("%d\n", r);
+	// printf("%d\n", t);
+	// printf("%d\n", b);
+	// Handle avoidance between two obsticles
+	for (size_t i=0; i<list_len; i++) {
+		// printf("Checking traces.\n");
+		TRACE_TYPE type = trace_list[i];
+			// if ((candidate_traces & type) && ~(tried_traces&type)) {
+			if ((candidate_traces & type)) {
+				// printf("Checking type.\n");
+				tried_traces = tried_traces|type;
+				bool success = handle_trace(grid, x, y, type);
+				if (success) { return true; }
+		}
+	}
+
+	set_at(grid, x, y, trace_to_char(DAMG));
+	return false;
+}
+
+void grid_full_solve(Grid* grid) {
+	partial_solve(grid);
+	int start_x = -1; 
+	int start_y = -1;
+
+	find_first_damaged(grid, &start_x, &start_y);
+	if (start_x==-1 || start_y==-1) {
+		printf("WARNING: Grid is already full. Unable to steps to solve.\n");
+		return;
+	}
+	printf("Starting at %d %d\n", start_x, start_y);
+
+	bool is_valid = recursive_search(grid, start_x, start_y);
+	if (is_valid) {
+		printf("Grid solution found!!\n");
+	} else {
+		printf("No solution found.\n");
+	}
 }
 
 
@@ -486,19 +598,65 @@ void test_validator(const char* filename) {
 	}
 }
 
+
+void read_and_solve(const char* filename, bool full_solve, bool print_grid) {
+	printf("----------------\n");
+	printf("Grid File: %s\n", filename);
+
+	Grid grid  = {.width = 0, .height = 0};
+	size_t print_time = 0;
+
+	read_grid(&grid, filename);
+
+	if (print_grid){
+		printf("Input Data\n");
+		grid_print(&grid);
+		printf("\n");
+	}
+
+	if (full_solve) {
+		grid_full_solve(&grid);
+
+		if (print_grid) {
+			printf("Solve\n");
+			grid_print(&grid);
+			printf("\n");
+		}
+	} else {
+		partial_solve(&grid);
+
+		if (print_grid) {
+			printf("Pre-solve\n");
+			grid_print(&grid);
+			printf("\n");
+		}
+	}
+
+
+
+	print_time = grid_print_time(&grid);
+	printf("Print time: %ld\n", print_time);
+	printf("----------------\n\n");
+}
+
 int main(int argc, char** argv) {
-	read_and_solve("example1.txt", true);
-	read_and_solve("example2.txt", true);
-	read_and_solve("example3.txt", true);
+	// read_and_solve("example1.txt", false, true);
+	// read_and_solve("example2.txt", false, true);
+	// read_and_solve("example3.txt", false, true);
+	//
+	// read_and_solve("day9_input.txt", false, false);
 
-	read_and_solve("day9_input.txt", false);
+	read_and_solve("example1.txt", true, true);
+	// read_and_solve("example2.txt", true, true);
 
-	test_validator("example3.txt");
-	test_validator("example1.txt");
-	test_validator("example1_solved.txt");
-	test_validator("example2.txt");
-	test_validator("example2_solved.txt");
-	test_validator("day9_input.txt");
+	TRACE_TYPE t = find_all_traces(HORIZ, DAMG, OBS, DAMG);
+	printf("%d\n", t);
+	// test_validator("example3.txt");
+	// test_validator("example1.txt");
+	// test_validator("example1_solved.txt");
+	// test_validator("example2.txt");
+	// test_validator("example2_solved.txt");
+	// test_validator("day9_input.txt");
 
 	return 0;
 }
