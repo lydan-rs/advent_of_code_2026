@@ -7,6 +7,16 @@
 #define INPUT_WIDTH 140
 
 typedef struct {
+	int x;
+	int y;
+} Position;
+
+typedef struct {
+	Position pos[INPUT_WIDTH*INPUT_WIDTH];
+	size_t stack_top;
+} PosStack;
+
+typedef struct {
 	char data[INPUT_WIDTH*INPUT_WIDTH];
 	size_t width;
 	size_t height;
@@ -228,6 +238,13 @@ TRACE_TYPE find_all_traces(TRACE_TYPE l, TRACE_TYPE r, TRACE_TYPE t, TRACE_TYPE 
 	if ( r & (OBS|ERROR|UNKNOWN|VERT|RTA|RTB) )  { possible_traces = possible_traces & ~(HORIZ|RTB|RTA); }
 	if ( t & (OBS|ERROR|UNKNOWN|HORIZ|LTA|RTA) ) { possible_traces = possible_traces & ~(VERT|RTA|LTA); }
 	if ( b & (OBS|ERROR|UNKNOWN|HORIZ|LTB|RTB) ) { possible_traces = possible_traces & ~(VERT|LTB|RTB); }
+	
+	// Prunning branches. Similar to what done in the other two functions. But we do it in here and it makes
+	// the process instant some how.
+	if (l & (HORIZ|RTA|RTB)) possible_traces &= (HORIZ|LTA|LTB);
+	if (r & (HORIZ|LTA|LTB)) possible_traces &= (HORIZ|RTA|RTB);
+	if (t & (VERT|RTB|LTB))  possible_traces &= (VERT|RTA|LTA);
+	if (b & (VERT|RTA|LTA))  possible_traces &= (VERT|RTB|LTB);
 
 	return possible_traces;
 }
@@ -462,6 +479,7 @@ void find_next_trace_of_type(Grid* grid, int *x, int *y, TRACE_TYPE type) {
 				return;
 			}
 		}
+		x_start = 0;
 	}
 }
 
@@ -478,19 +496,22 @@ void find_first_trace(Grid* grid, int* x, int* y) {
 }
 
 
-bool recursive_search(Grid* grid, int x, int y);
+bool recursive_search(Grid* grid, PosStack* stack, size_t idx);
 
-bool handle_trace(Grid* grid, int x, int y, TRACE_TYPE type, int next_x, int next_y) {
+bool handle_trace(Grid* grid, PosStack* stack, size_t idx, TRACE_TYPE type) {
+	int x = stack->pos[idx].x;
+	int y = stack->pos[idx].y;
+
 	set_at(grid, x, y, trace_to_char(type));
 
-	if (next_x==-1 || next_y==-1) {
+	if (idx+1 == stack->stack_top) {
 		// printf("Evaluating grid from cell %d %d\n", x, y);
 		bool valid_path = grid_is_valid(grid, x, y);
 		if (valid_path) {
 			return true;
 		}
 	} else {
-		bool success = recursive_search(grid, next_x, next_y);
+		bool success = recursive_search(grid, stack, idx+1);
 		if (success){ return true; }
 	}
 
@@ -500,10 +521,12 @@ bool handle_trace(Grid* grid, int x, int y, TRACE_TYPE type, int next_x, int nex
 	return false;
 }
 
-bool recursive_search(Grid* grid, int x, int y) {
-	// printf("Recursive call from cell %d %d\n", x, y);
+bool recursive_search(Grid* grid, PosStack* stack, size_t idx) {
+	int x = stack->pos[idx].x;
+	int y = stack->pos[idx].y;
+	int next_x = stack->pos[idx+1].x;
+	int next_y = stack->pos[idx+1].y;
 	TRACE_TYPE candidate_traces;
-	TRACE_TYPE tried_traces = 0;
 	TRACE_TYPE trace_list[] = {VERT, HORIZ, RTB, RTA, LTB, LTA};
 	size_t list_len = 6;
 	TRACE_TYPE l = trace_at(grid, x-1, y);
@@ -511,43 +534,12 @@ bool recursive_search(Grid* grid, int x, int y) {
 	TRACE_TYPE t = trace_at(grid, x, y-1);
 	TRACE_TYPE b = trace_at(grid, x, y+1);
 	
-	int next_x = x;
-	int next_y = y;
-	find_next_trace_of_type(grid, &next_x, &next_y, DAMG);
-	
-	// candidate_traces = find_connection_traces(l, r, t, b);
-	// // Handle connections between two traces
-	// for (size_t i=0; i<list_len; i++) {
-	// 	TRACE_TYPE type = trace_list[i];
-	// 		if (candidate_traces & type) {
-	// 			tried_traces = tried_traces|type;
-	// 			bool success = handle_trace(grid, x, y, type, next_x, next_y);
-	// 			if (success) { return true; }
-	// 	}
-	// }
-	//
-	// candidate_traces = find_avoiding_traces(l, r, t, b);
-	// // Handle avoidance between two obsticles
-	// for (size_t i=0; i<list_len; i++) {
-	// 	TRACE_TYPE type = trace_list[i];
-	// 		if ((candidate_traces & type) && ~(tried_traces&type)) {
-	// 			tried_traces = tried_traces|type;
-	// 			bool success = handle_trace(grid, x, y, type, next_x, next_y);
-	// 			if (success) { return true; }
-	// 	}
-	// }
-
 
 	candidate_traces = find_all_traces(l, r, t, b);
-	// Handle avoidance between two obsticles
 	for (size_t i=0; i<list_len; i++) {
-		// printf("Checking traces.\n");
 		TRACE_TYPE type = trace_list[i];
-			// if ((candidate_traces & type) && ~(tried_traces&type)) {
 			if ((candidate_traces & type)) {
-				// printf("Checking type.\n");
-				tried_traces = tried_traces|type;
-				bool success = handle_trace(grid, x, y, type, next_x, next_y);
+				bool success = handle_trace(grid, stack, idx, type);
 				if (success) { return true; }
 		}
 	}
@@ -558,17 +550,34 @@ bool recursive_search(Grid* grid, int x, int y) {
 
 void grid_full_solve(Grid* grid) {
 	partial_solve(grid);
-	int start_x = -1; 
-	int start_y = -1;
+	int x = -1; 
+	int y = -1;
+	PosStack stack;
+	stack.stack_top = 0;
 
-	find_first_damaged(grid, &start_x, &start_y);
-	if (start_x==-1 || start_y==-1) {
+	find_first_damaged(grid, &x, &y);
+	if (x==-1 || y==-1) {
 		printf("WARNING: Grid is already full. Unable to steps to solve.\n");
 		return;
 	}
+
+	while (x != -1 && y != -1) {
+		// printf("Appending %d %d\n", x, y);
+		Position pos = {x, y};
+		stack.pos[stack.stack_top] = pos;
+		stack.stack_top += 1;
+		find_next_trace_of_type(grid, &x, &y, DAMG);
+	}
+
+
+
+
+
+	int start_x = stack.pos[0].x;
+	int start_y = stack.pos[0].y;
 	printf("Starting at %d %d\n", start_x, start_y);
 
-	bool is_valid = recursive_search(grid, start_x, start_y);
+	bool is_valid = recursive_search(grid, &stack, 0);
 	if (is_valid) {
 		printf("Grid solution found!!\n");
 	} else {
@@ -649,8 +658,8 @@ int main(int argc, char** argv) {
 	//
 	// read_and_solve("day9_input.txt", false, false);
 
-	read_and_solve("example1.txt", true, true);
-	// read_and_solve("example2.txt", true, true);
+	// read_and_solve("example1.txt", true, true);
+	read_and_solve("example2.txt", true, true);
 
 	TRACE_TYPE t = find_all_traces(HORIZ, DAMG, OBS, DAMG);
 	printf("%d\n", t);
