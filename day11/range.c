@@ -126,56 +126,47 @@ void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruc
 	}
 
 	if (compare_op == GT) {
-		for (int i=0; i<arrlen(list->data); i++) {
+		long int cutoff = compare_value+1;
+		int len = arrlen(list->data);
+		for (int i=0; i<len; i++) {
 		  RangeNode* n = range_at(list, i);
-			if (n->lower > compare_value) {
-				range_inverse_instruction(n, instruction);
-			} else if (!(n->upper < compare_value)) {
-				// Split
-				RangeNode split = {
-					.lower = compare_value,
-					.upper = n->upper,
-				};
-				n->upper = compare_value;
+			RangeNode split = *n;
 
-				// Shift
-				range_inverse_instruction(&split, instruction);
-				arrput(list->data, split);
+			range_inverse_instruction(&split, instruction);
 
-				printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
-						n->lower, n->upper, split.lower, split.upper);
-				break;
-			} else {
-				break;
+			if (split.upper < compare_value) {
+				continue;
 			}
+			split.lower = lmax(split.lower, cutoff);
+			split.upper = lmax(split.upper, cutoff);
+			
+			arrput(list->data, split);
+
+			printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
+					n->lower, n->upper, split.lower, split.upper);
 		}
 		sort_and_merge_overlaps(list);
 	}
 
 	if (compare_op == LT) {
-		for (int i=0; i<arrlen(list->data); i++) {
+		long int cutoff = compare_value-1;
+		int len = arrlen(list->data);
+		for (int i=0; i<len; i++) {
 		  RangeNode* n = range_at(list, i);
-			if (n->upper < compare_value) {
-				// Invert the op.
-				range_inverse_instruction(n, instruction);
-			} else if (!(n->lower > compare_value)) {
-				// Split
-				RangeNode split = {
-					.lower = n->lower,
-					.upper = compare_value,
-				};
-				n->lower = compare_value;
+			RangeNode split = *n;
 
-				// Shift
-				range_inverse_instruction(&split, instruction);
-				arrput(list->data, split);
+			// Shift
+			range_inverse_instruction(&split, instruction);
 
-				printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
-						n->lower, n->upper, split.lower, split.upper);
-				break;
-			} else {
-				break;
+			if (split.lower > compare_value) {
+				continue;
 			}
+			split.lower = lmin(split.lower, cutoff);
+			split.upper = lmin(split.upper, cutoff);
+			arrput(list->data, split);
+
+			printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
+					n->lower, n->upper, split.lower, split.upper);
 		}
 		sort_and_merge_overlaps(list);
 	}
