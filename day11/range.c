@@ -39,8 +39,10 @@ RangeNode* range_at(RangeList* list, int i) {
 }
 
 void inverse_AD(RangeNode* n, long int value) {
-		n->lower = n->lower - value;
-		n->upper = n->upper - value;
+		long int l = n->lower - value;
+		long int u = n->upper - value;
+		n->lower = lmin(l,u);
+		n->upper = lmax(l,u);
 }
 
 void inverse_AD_all(RangeList* list, long int value) {
@@ -51,8 +53,10 @@ void inverse_AD_all(RangeList* list, long int value) {
 }
 
 void inverse_MI(RangeNode* n, long int value) {
-		n->lower = value - n->lower;
-		n->upper = value - n->upper;
+		long int l = value - n->lower;
+		long int u = value - n->upper;
+		n->lower = lmin(l,u);
+		n->upper = lmax(l,u);
 }
 
 void inverse_MI_all(RangeList* list, long int value) {
