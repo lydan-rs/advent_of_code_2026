@@ -11,23 +11,16 @@
 typedef struct {
 	long int lower;
 	long int upper;
-	int previous;
-  int next;
 } RangeNode;
 
 typedef struct {
 	RangeNode* data;
-	int* gaps;
-	int head;
-	int tail;
+	int n_ranges;
+	int n_unique_values;
 } RangeList;
 
 
 RangeList init_range_list(long int starting_value);
 void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruction);
-RangeNode* get_next(RangeList* list, RangeNode* node);
-RangeNode* get_previous(RangeList* list, RangeNode* node);
-RangeNode* get_head(RangeList* list);
-RangeNode* get_tail(RangeList* list);
 
 #endif // RANGE_H

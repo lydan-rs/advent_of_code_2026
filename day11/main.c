@@ -12,17 +12,11 @@ long int handle_AD(long int acc, long int value) {
 	return acc + value;
 }
 
-long int handle_AD_inv(long int acc, long int value) {
-	return acc - value;
-}
 
 long int handle_MI(long int acc, long int value) {
 	return value - acc;
 }
 
-long int handle_MI_inv(long int acc, long int value) {
-	return value - acc;
-}
 
 bool handle_GT(long int acc, long int value) {
 	return (acc > value);
@@ -66,32 +60,24 @@ void reverse_evaluation(Instruction* instruction_list, long int final_acc) {
 	assert(arrlen(instruction_list) > 2);
 	int i = arrlen(instruction_list)-1;
 	RangeList range_list = init_range_list(final_acc);
+
 	while (i >= 0) {
 		printf("Reverse Evaluation of Instruction %d\n", i);
 		range_list_handle_instruction_inverse(&range_list, &instruction_list[i]);
 		i -= 1;
-		RangeNode* node = get_head(&range_list);
-		while (node != NULL) {
-			printf("Lower: %ld, Upper: %ld\n", node->lower, node->upper);
-			node = get_next(&range_list, node);
+
+		for (int j=0; j<arrlen(range_list.data); j++) {
+			RangeNode n = range_list.data[j];
+			printf("Lower: %ld, Upper: %ld\n", n.lower, n.upper);
 		}
+
 		printf("\n");
 	}
 
-	long int range_count = 0;
-	long int value_count = 0;
-
 	printf("\n");
-	RangeNode* node = &(range_list.data[range_list.head]);
-	while (node != NULL) {
-		printf("Lower: %ld, Upper: %ld\n", node->lower, node->upper);
-		range_count += 1;
-		value_count += (node->upper - node->lower + 1);
-		node = get_next(&range_list, node);
-	}
 
-	// printf("%ld\n", arrlen(range_list.data));
-	printf("Range Count: %ld, Value Count: %ld\n", range_count, value_count);
+	printf("%ld\n", arrlen(range_list.data));
+	printf("Range Count: %d, Value Count: %d\n", range_list.n_ranges, range_list.n_unique_values);
 }
 
 int main(int argc, char** argv) {
@@ -110,6 +96,7 @@ int main(int argc, char** argv) {
 	arrfree(list);
 	list = NULL;
 
+	printf("\n\n");
 
 	list = read_instruction_list("day11_example.day11");
 	printf("Example Part 2 Results\n");

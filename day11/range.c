@@ -20,43 +20,22 @@ long int lmin(long int a, long int b) {
 RangeList init_range_list(long int starting_value) {
 	RangeList r = {
 		.data = NULL,
-		.gaps = NULL,
-		.head = HEAD_IDX,
-		.tail = TAIL_IDX,
+		.n_ranges = 1,
+		.n_unique_values = 1,
 	};
 
 	RangeNode n = {
 		.lower = starting_value,
 		.upper = starting_value,
-		.previous = HEAD_IDX,
-		.next = TAIL_IDX,
 	};
 
 	arrput(r.data, n);
-	arrput(r.gaps, 0);
-	arrpop(r.gaps);
-	r.head = 0;
-	r.tail = 0;
 	
 	return r;
 }
 
-RangeNode* get_previous(RangeList* list, RangeNode* node) {
-	if (node->previous == HEAD_IDX) { return NULL; }
-	return &(list->data[node->previous]);
-}
-
-RangeNode* get_next(RangeList* list, RangeNode* node) {
-	if (node->next == TAIL_IDX) { return NULL; }
-	return &(list->data[node->next]);
-}
-
-RangeNode* get_head(RangeList* list) {
-	return &(list->data[list->head]);
-}
-
-RangeNode* get_tail(RangeList* list) {
-	return &(list->data[list->tail]);
+RangeNode* range_at(RangeList* list, int i) {
+	return &(list->data[i]);
 }
 
 void inverse_AD(RangeNode* n, long int value) {
@@ -65,10 +44,9 @@ void inverse_AD(RangeNode* n, long int value) {
 }
 
 void inverse_AD_all(RangeList* list, long int value) {
-	RangeNode* n = get_head(list);
-	while (n != NULL) {
+	for (int i=0; i<arrlen(list->data); i++) {
+		RangeNode* n = range_at(list, i);
 		inverse_AD(n, value);
-		n = get_next(list, n);
 	}
 }
 
@@ -78,10 +56,9 @@ void inverse_MI(RangeNode* n, long int value) {
 }
 
 void inverse_MI_all(RangeList* list, long int value) {
-	RangeNode* n = get_head(list);
-	while (n != NULL) {
+	for (int i=0; i<arrlen(list->data); i++) {
+		RangeNode* n = range_at(list, i);
 		inverse_MI(n, value);
-		n = get_next(list, n);
 	}
 }
 
@@ -96,89 +73,36 @@ void range_inverse_instruction(RangeNode* n, Instruction* instruction) {
 }
 
 
-void range_list_insert_split(RangeList* list, RangeNode n) {
-	int split_node_idx;
-	if (arrlen(list->gaps)) {
-		split_node_idx = arrpop(list->gaps);
-	} else {
-		split_node_idx = arrlen(list->data);
-		arrput(list->data, n);
-	}
+int range_cmp(const void* a, const void* b) {
+	const RangeNode n1 = *(const RangeNode*)a;
+	const RangeNode n2 = *(const RangeNode*)b;
 
-	// RangeNode* split_node = &(list->data[split_node_idx]);
-	RangeNode* split_node = list->data + split_node_idx;
-	RangeNode* head = get_head(list);
-	RangeNode* tail = get_tail(list);
-
-	if (split_node->upper < head->lower) {
-		split_node->previous = HEAD_IDX;
-		split_node->next = list->head;
-		list->head = split_node_idx;
-		head->previous = split_node_idx;
-		head = split_node;
-	} else if (split_node->lower >= tail->lower) {
-		split_node->previous = list->tail;
-		split_node->next = TAIL_IDX;
-		tail->next = split_node_idx;
-		list->tail = split_node_idx;
-		tail = split_node;
-	} else {
-		RangeNode* other = head;
-		while (split_node->lower < other->upper) {
-			if (other->next == TAIL_IDX) { break; }
-			other = &(list->data[other->next]);
-		}
-
-		split_node->previous = other->previous;
-		split_node->next = other->next;
-		RangeNode* next = &(list->data[other->next]);
-		next->previous = split_node_idx; 
-		other->next = split_node_idx;
-	}
-
-	// merge_with_surrounding(list, split_node);
-	RangeNode* previous = get_previous(list, split_node);
-	while ( previous != NULL &&
-			(split_node->lower - 1) <= previous->upper) {
-		
-		split_node->lower = lmin(split_node->lower, previous->lower);
-		split_node->upper = lmax(split_node->upper, previous->upper);
-
-		arrput(list->gaps, split_node->previous);
-		split_node->previous = previous->previous;
-		RangeNode* pp = get_previous(list, previous);
-		if (pp == NULL) {
-			list->head = split_node_idx;
-		} else {
-			pp->next = split_node_idx;
-		}
-		previous = pp;
-	}
-
-	RangeNode* next = get_next(list, split_node);
-	while ( next != NULL &&
-			(split_node->lower - 1) <= next->upper) {
-
-		printf("Hello\n");
-
-		split_node->lower = lmin(split_node->lower, next->lower);
-		split_node->upper = lmax(split_node->upper, next->upper);
-
-		arrput(list->gaps, split_node->next);
-		split_node->next = next->next;
-
-
-
-		RangeNode* nn = get_next(list, next);
-		if (nn == NULL) {
-			list->tail = split_node_idx;
-		} else {
-			nn->previous = split_node_idx;
-		}
-		next = nn;
-	}
-
+	if (n1.lower < n2.lower) { return -1; }
+	if (n1.lower > n2.lower) { return 1; }
+	return 0;
 }
+
+void sort_and_merge_overlaps(RangeList* list) {
+	// qsort(list->data, arrlen(list->data), sizeof(RangeNode), range_cmp);
+
+	int i = 0;
+	while (i+1 < arrlen(list->data)) {
+		RangeNode* current = &(list->data[i]);
+		RangeNode* next = &(list->data[i+1]);
+		// printf("Len = %ld\n", arrlen(list->data));
+		// printf("Test = %ld\n", current->lower);
+		// printf("Test2 = %ld\n", next->lower);
+		if ((next->lower - 1) <= (current->upper)) {
+			current->lower = lmin(current->lower, next->lower);
+			current->upper = lmax(current->upper, next->upper);
+			arrdel(list->data, i+1);
+		} else {
+			i += 1;
+		}
+	}
+}
+
+
 
 
 void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruction) {
@@ -191,21 +115,17 @@ void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruc
 		if (change_op == AD) {
 			printf("AD\n");
 			inverse_AD_all(list, change_value);
-			return;
 		} else {
 			printf("MI\n");
 			inverse_MI_all(list, change_value);
-			return;
 		}
 	}
 
 	if (compare_op == GT) {
-		RangeNode* n = get_tail(list);
-		while (n != NULL) {
+		for (int i=0; i<arrlen(list->data); i++) {
+		  RangeNode* n = range_at(list, i);
 			if (n->lower > compare_value) {
-				// Invert the op.
 				range_inverse_instruction(n, instruction);
-				get_previous(list, n);
 			} else if (!(n->upper < compare_value)) {
 				// Split
 				RangeNode split = {
@@ -216,25 +136,24 @@ void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruc
 
 				// Shift
 				range_inverse_instruction(&split, instruction);
+				arrput(list->data, split);
 
 				printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
 						n->lower, n->upper, split.lower, split.upper);
-				// Insert and Merge
-				range_list_insert_split(list, split);
-				return;
+				break;
 			} else {
-				return;
+				break;
 			}
 		}
+		sort_and_merge_overlaps(list);
 	}
 
 	if (compare_op == LT) {
-		RangeNode* n = get_head(list);
-		while (n != NULL) {
+		for (int i=0; i<arrlen(list->data); i++) {
+		  RangeNode* n = range_at(list, i);
 			if (n->upper < compare_value) {
 				// Invert the op.
 				range_inverse_instruction(n, instruction);
-				n = get_next(list, n);
 			} else if (!(n->lower > compare_value)) {
 				// Split
 				RangeNode split = {
@@ -245,16 +164,25 @@ void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruc
 
 				// Shift
 				range_inverse_instruction(&split, instruction);
+				arrput(list->data, split);
 
 				printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
 						n->lower, n->upper, split.lower, split.upper);
-				// Insert and Merge
-				range_list_insert_split(list, split);
-				return;
+				break;
 			} else {
-				return;
+				break;
 			}
 		}
+		sort_and_merge_overlaps(list);
+	}
+
+
+	list->n_ranges = 0;
+	list->n_unique_values = 0;
+	for (int i=0; i<arrlen(list->data); i++) {
+		RangeNode n = list->data[i];
+		list->n_ranges += 1;
+		list->n_unique_values += (n.upper - n.lower + 1);
 	}
 }
 
