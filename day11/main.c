@@ -62,22 +62,25 @@ void reverse_evaluation(Instruction* instruction_list, long int final_acc) {
 	RangeList range_list = init_range_list(final_acc);
 
 	while (i >= 0) {
-		printf("Reverse Evaluation of Instruction %d\n", i);
+		// printf("Reverse Evaluation of Instruction %d\n", i);
 		range_list_handle_instruction_inverse(&range_list, &instruction_list[i]);
 		i -= 1;
 
-		for (int j=0; j<arrlen(range_list.data); j++) {
-			RangeNode n = range_list.data[j];
-			printf("Lower: %ld, Upper: %ld\n", n.lower, n.upper);
-		}
+		// for (int j=0; j<arrlen(range_list.data); j++) {
+		// 	RangeNode n = range_list.data[j];
+		// 	printf("Lower: %ld, Upper: %ld\n", n.lower, n.upper);
+		// }
 
-		printf("\n");
+		// printf("\n");
 	}
 
 	printf("\n");
 
 	printf("%ld\n", arrlen(range_list.data));
-	printf("Range Count: %d, Value Count: %d\n", range_list.n_ranges, range_list.n_unique_values);
+	printf("Range Count: %ld, Value Count: %ld\n", range_list.n_ranges, range_list.n_unique_values);
+
+
+	range_list_free(&range_list);
 }
 
 int main(int argc, char** argv) {
@@ -106,6 +109,12 @@ int main(int argc, char** argv) {
 	list = NULL;
 
 
+	list = read_instruction_list("day11_input.day11");
+	printf("Real Part 2 Results\n");
+	reverse_evaluation(list, 2026);
+	printf("\n");
+	arrfree(list);
+	list = NULL;
 
 	return 0;
 }

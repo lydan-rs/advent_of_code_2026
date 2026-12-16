@@ -1,5 +1,6 @@
 #include "range.h"
 #include "instruction.h"
+#include <assert.h>
 #include <stdbool.h>
 #include <stdio.h>
 
@@ -32,6 +33,14 @@ RangeList init_range_list(long int starting_value) {
 	arrput(r.data, n);
 	
 	return r;
+}
+
+void range_list_free(RangeList* list) {
+	arrfree(list->data);
+	list->data = NULL;
+	list->n_ranges = 0;
+	list->n_unique_values = 0;
+	list = NULL;
 }
 
 RangeNode* range_at(RangeList* list, int i) {
@@ -87,7 +96,7 @@ int range_cmp(const void* a, const void* b) {
 }
 
 void sort_and_merge_overlaps(RangeList* list) {
-	// qsort(list->data, arrlen(list->data), sizeof(RangeNode), range_cmp);
+	qsort(list->data, arrlen(list->data), sizeof(RangeNode), range_cmp);
 
 	int i = 0;
 	while (i+1 < arrlen(list->data)) {
@@ -96,7 +105,7 @@ void sort_and_merge_overlaps(RangeList* list) {
 		// printf("Len = %ld\n", arrlen(list->data));
 		// printf("Test = %ld\n", current->lower);
 		// printf("Test2 = %ld\n", next->lower);
-		if ((next->lower - 1) <= (current->upper)) {
+		if ((next->lower-1) <= (current->upper)) {
 			current->lower = lmin(current->lower, next->lower);
 			current->upper = lmax(current->upper, next->upper);
 			arrdel(list->data, i+1);
@@ -117,10 +126,10 @@ void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruc
 
 	if (compare_op == NONE) {
 		if (change_op == AD) {
-			printf("AD\n");
+			// printf("AD\n");
 			inverse_AD_all(list, change_value);
 		} else {
-			printf("MI\n");
+			// printf("MI\n");
 			inverse_MI_all(list, change_value);
 		}
 	}
@@ -128,49 +137,89 @@ void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruc
 	if (compare_op == GT) {
 		long int cutoff = compare_value+1;
 		int len = arrlen(list->data);
+		RangeNode* new_data = NULL;
+
 		for (int i=0; i<len; i++) {
+
 		  RangeNode* n = range_at(list, i);
+			
+
+
+			/*
+			 * Perfom inverse operation. If any part of the resulting range
+			 * satisfies the instruction conditiion, then that portion of the
+			 * transformed range will be contain valid input. We therefore 
+			 * clamp the range to be within the condition, and add it to our list.
+			 */
 			RangeNode split = *n;
 
 			range_inverse_instruction(&split, instruction);
-
-			if (split.upper < compare_value) {
-				continue;
-			}
-			split.lower = lmax(split.lower, cutoff);
-			split.upper = lmax(split.upper, cutoff);
 			
-			arrput(list->data, split);
+			// If upper is less than cutoff, then no portion of the range is valid and we skip adding it,
+			if (split.upper >= cutoff) { 
+				split.lower = lmax(split.lower, cutoff);
+				split.upper = lmax(split.upper, cutoff);
+				
+				// printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
+				// 		n->lower, n->upper, split.lower, split.upper);
+				arrput(new_data, split);
+			}
 
-			printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
-					n->lower, n->upper, split.lower, split.upper);
+			/*
+			 * For ranges where the condition is not satisfied, no transformation is done.
+			 * Therefore, for the original untransformed range to be a valid input, it must
+			 * satisfy the condition as is. To test this, clamp upper to cutoff-1 (which is
+			 * just the compare_value). If upper is less than lower after clamping, it means
+			 * no part of the original range satisfied the condition, and must be discarded.
+			 * Otherwise we add the clamped range to our list.
+			 */
+			n->upper = lmin(n->upper, compare_value);
+			if (n->lower <= n->upper) {
+				arrput(new_data, *n);
+			}
+
 		}
-		sort_and_merge_overlaps(list);
+		arrfree(list->data);
+		list->data = new_data;
 	}
 
 	if (compare_op == LT) {
 		long int cutoff = compare_value-1;
 		int len = arrlen(list->data);
+		RangeNode* new_data = NULL;
+		
 		for (int i=0; i<len; i++) {
 		  RangeNode* n = range_at(list, i);
-			RangeNode split = *n;
 
-			// Shift
+			/*
+			 * Mirrors the GT path, except this time validity is tested on the lower side.
+			 */
+			RangeNode split = *n;
 			range_inverse_instruction(&split, instruction);
 
-			if (split.lower > compare_value) {
-				continue;
+			if (split.lower <= cutoff) {
+				split.lower = lmin(split.lower, cutoff);
+				split.upper = lmin(split.upper, cutoff);
+
+				// printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
+				// 		n->lower, n->upper, split.lower, split.upper);
+				arrput(new_data, split);
 			}
-			split.lower = lmin(split.lower, cutoff);
-			split.upper = lmin(split.upper, cutoff);
-			arrput(list->data, split);
 
-			printf("Orig Lower %ld\nOrig Upper %ld\nSplit Lower %ld\nSplit Upper %ld\n",
-					n->lower, n->upper, split.lower, split.upper);
+			/*
+			 * Again, mirrors the GT path, with validity tested on the lower side.
+			 */
+			n->lower = lmax(n->lower, compare_value);
+			if (n->lower <= n->upper) {
+				arrput(new_data, *n);
+			}
 		}
-		sort_and_merge_overlaps(list);
-	}
 
+		arrfree(list->data);
+		list->data = new_data;
+	}
+	
+	sort_and_merge_overlaps(list);
 
 	list->n_ranges = 0;
 	list->n_unique_values = 0;

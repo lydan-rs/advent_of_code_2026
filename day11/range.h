@@ -15,12 +15,13 @@ typedef struct {
 
 typedef struct {
 	RangeNode* data;
-	int n_ranges;
-	int n_unique_values;
+	long int n_ranges;
+	long int n_unique_values;
 } RangeList;
 
 
 RangeList init_range_list(long int starting_value);
+void range_list_free(RangeList* list);
 void range_list_handle_instruction_inverse(RangeList* list, Instruction* instruction);
 
 #endif // RANGE_H
